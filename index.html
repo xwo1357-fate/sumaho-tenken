@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>スマホフルスキャン整理</title>
+<meta name="description" content="スマホのファイルを点検して、重複・大きいファイル・危険の疑い・バッテリーを見える化するアプリ。データは端末の外に送りません。">
+<meta name="theme-color" content="#0b5563">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#f4f7f8; --card:#ffffff; --text:#17252b; --muted:#5b6b72;
+  --accent:#0b5563; --accent2:#0e7c86; --warn:#b3261e; --warnbg:#fdecea;
+  --ok:#137333; --okbg:#e6f4ea; --line:#d8e2e6; --chip:#e8f1f3;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10181b; --card:#1a2429; --text:#e8f0f2; --muted:#9db0b8;
+    --accent:#35b6c4; --accent2:#35b6c4; --warn:#ff8a80; --warnbg:#3a1d1b;
+    --ok:#7dd79a; --okbg:#17301f; --line:#2c3a40; --chip:#22323a; }
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  background:var(--bg);color:var(--text);line-height:1.6;padding:0 14px 48px}
+header{padding:20px 2px 6px}
+h1{font-size:1.45rem;margin:0}
+.sub{color:var(--muted);font-size:.92rem;margin:4px 0 0}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+nav a{background:var(--chip);color:var(--text);text-decoration:none;padding:7px 13px;border-radius:999px;font-size:.9rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+h2{font-size:1.12rem;margin:0 0 10px}
+h3{font-size:1rem;margin:16px 0 6px}
+p{margin:6px 0}
+.muted{color:var(--muted);font-size:.9rem}
+button{font:inherit;background:var(--accent);color:#fff;border:0;border-radius:12px;
+  padding:13px 18px;font-size:1rem;cursor:pointer;min-height:48px}
+@media (prefers-color-scheme: dark){button{color:#06222a;font-weight:700}}
+button.subbtn{background:var(--chip);color:var(--text)}
+button:active{opacity:.8}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--chip);border-radius:12px;padding:12px}
+.stat .v{font-size:1.3rem;font-weight:700}
+.stat .k{color:var(--muted);font-size:.85rem}
+.banner{border-radius:12px;padding:12px 14px;margin:12px 0;display:none}
+.banner.show{display:block}
+.banner.due{background:var(--warnbg);border:1px solid var(--warn)}
+.banner.info{background:var(--okbg);border:1px solid var(--ok)}
+.bar{height:12px;background:var(--chip);border-radius:6px;overflow:hidden;margin:4px 0 10px}
+.bar>div{height:100%;background:var(--accent2)}
+.catrow{display:flex;justify-content:space-between;font-size:.95rem}
+ul.files{list-style:none;margin:6px 0;padding:0}
+ul.files li{border-top:1px solid var(--line);padding:9px 0;display:flex;gap:10px;align-items:flex-start}
+ul.files li:first-child{border-top:0}
+.fname{word-break:break-all;font-size:.95rem}
+.fmeta{color:var(--muted);font-size:.85rem}
+.reason{color:var(--warn);font-size:.88rem}
+input[type=checkbox]{width:22px;height:22px;flex:none;margin-top:2px}
+input[type=number]{font:inherit;width:90px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
+progress{width:100%;height:18px}
+table{width:100%;border-collapse:collapse;font-size:.93rem}
+td,th{border-top:1px solid var(--line);padding:7px 4px;text-align:left;vertical-align:top}
+.checkitem{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--line);padding:10px 0}
+.checkitem:first-of-type{border-top:0}
+.hidden{display:none}
+footer{color:var(--muted);font-size:.85rem;margin-top:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>スマホフルスキャン整理</h1>
+  <p class="sub">ファイル・バッテリー・セキュリティを点検するアプリです。調べた内容はこのスマホの中だけで処理し、外には送りません。</p>
+</header>
+
+<div id="dueBanner" class="banner due"></div>
+<div id="updateBanner" class="banner info">新しいバージョンがあります。<button class="subbtn" id="reloadBtn" type="button">読み込み直す</button></div>
+
+<nav>
+  <a href="#dashboard">まとめ</a><a href="#scan">ファイル点検</a><a href="#battery">バッテリー</a>
+  <a href="#security">セキュリティ</a><a href="#reports">記録</a><a href="#install">ホーム画面に追加</a>
+</nav>
+
+<section id="dashboard">
+  <h2>まとめ</h2>
+  <div class="grid">
+    <div class="stat"><div class="v" id="dFreeable">未点検</div><div class="k">空けられる候補の容量</div></div>
+    <div class="stat"><div class="v" id="dDanger">未点検</div><div class="k">危険の疑い</div></div>
+    <div class="stat"><div class="v" id="dBattery">未記録</div><div class="k">バッテリーの減り速度</div></div>
+    <div class="stat"><div class="v" id="dSecurity">未点検</div><div class="k">セキュリティ達成率</div></div>
+  </div>
+  <p class="muted" id="dNext">次回点検の予定はまだありません。まずはファイル点検をしてみましょう。</p>
+</section>
+
+<section id="scan">
+  <h2>ファイル点検</h2>
+  <p>調べたいフォルダかファイルを選んでください。おすすめは <b>Download</b> フォルダ、次に <b>DCIM</b>（写真）です。</p>
+  <div class="btnrow">
+    <button id="pickFolder" type="button">フォルダを選んで点検</button>
+    <button id="pickFiles" class="subbtn" type="button">ファイルを選んで点検</button>
+  </div>
+  <input id="folderInput" type="file" webkitdirectory multiple class="hidden">
+  <input id="filesInput" type="file" multiple class="hidden">
+  <div id="scanProgress" class="hidden"><p class="muted" id="scanProgressText">点検中…</p><progress id="scanBar" max="100" value="0"></progress></div>
+  <div id="scanResult"></div>
+</section>
+
+<section id="battery">
+  <h2>バッテリー</h2>
+  <p id="batteryNow">残量を読み取り中…</p>
+  <div class="btnrow">
+    <button id="recordBattery" type="button">今の残量を記録する</button>
+  </div>
+  <p class="muted">残量が自動で読めない場合は、手入力で記録できます。</p>
+  <p><input id="manualLevel" type="number" min="0" max="100" inputmode="numeric" placeholder="残量%"> %
+  <button id="recordManual" class="subbtn" type="button">手入力で記録</button></p>
+  <div id="batteryStats"></div>
+  <h3>減りが速い時の見直し</h3>
+  <ul>
+    <li>画面の明るさを下げる、自動調整をONにする</li>
+    <li>設定 → ディスプレイでリフレッシュレートを標準にする</li>
+    <li>電波の弱い場所では機内モードやWi-Fiを使う（5Gを探し続けると減ります）</li>
+    <li>設定 → バッテリー → バッテリー使用量で、減らしているアプリを確認する</li>
+    <li>外出時は長エネスイッチを使う</li>
+  </ul>
+</section>
+
+<section id="security">
+  <h2>セキュリティ自己点検</h2>
+  <p class="muted">できているものにチェックを入れてください。達成率は自動で保存されます。</p>
+  <div id="checklist"></div>
+  <p><b id="securityRate"></b></p>
+  <h3>公式のウイルススキャン</h3>
+  <p>Playストア → 右上のアイコン → Playプロテクト → スキャン、で公式の検査ができます。このアプリの「危険の疑い」は補助的な確認で、ウイルスかどうかを確定するものではありません。</p>
+  <h3>他のアプリのキャッシュ削除</h3>
+  <p>設定 → アプリ → 対象のアプリ → ストレージ → キャッシュを削除、の順です。ブラウザのアプリからは他のアプリのキャッシュを直接消せません。</p>
+</section>
+
+<section id="reports">
+  <h2>点検の記録</h2>
+  <div id="reportList"><p class="muted">まだ記録がありません。ファイル点検をすると自動で保存されます。</p></div>
+</section>
+
+<section id="install">
+  <h2>ホーム画面に追加</h2>
+  <div class="btnrow"><button id="installBtn" type="button" class="hidden">ホーム画面に追加する</button></div>
+  <p>ボタンが出ない場合は手動で追加できます。</p>
+  <ul>
+    <li><b>Chromeの場合:</b> 右上の「⋮」メニュー →「ホーム画面に追加」または「アプリをインストール」</li>
+    <li>追加するとアイコンから開けて、電波がなくても起動できます</li>
+  </ul>
+</section>
+
+<section id="limits">
+  <h2>このアプリでできないこと</h2>
+  <ul>
+    <li>スマホ全体を自動で全部調べること（Androidの仕様で、調べる範囲は毎回選ぶ必要があります）</li>
+    <li>他のアプリのキャッシュや内部データを直接消すこと</li>
+    <li>選んだファイルをこの画面から直接削除すること（削除候補リストを作るので、ファイルアプリで消してください）</li>
+    <li>ウイルスかどうかを確定すること（「危険の疑い」として理由を表示します）</li>
+  </ul>
+</section>
+
+<footer>スマホフルスキャン整理（PWA版）— データは端末内のみに保存されます。</footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem("okataduke."+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem("okataduke."+k, JSON.stringify(v)); }catch(e){} }
+};
+function fmtSize(n){
+  if(n == null || isNaN(n)) return "-";
+  const u = ["B","KB","MB","GB","TB"]; let i = 0;
+  while(n >= 1024 && i < u.length-1){ n /= 1024; i++; }
+  return (i === 0 ? n : n.toFixed(1)) + " " + u[i];
+}
+function fmtDate(t){ const d = new Date(t); return d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate(); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* ---------- セキュリティ自己点検 ---------- */
+const CHECK_ITEMS = [
+  ["画面ロック（PIN・指紋・顔認証）を設定している","設定 → セキュリティ → 画面ロック"],
+  ["OSとアプリを最新に更新している","設定 → システム → システムアップデート"],
+  ["PlayプロテクトがONになっている","Playストア → アイコン → Playプロテクト"],
+  ["提供元不明のアプリのインストール許可がOFFになっている","設定 → アプリ → 特別なアプリアクセス"],
+  ["大事なアカウントに二段階認証を設定している","各サービスのセキュリティ設定"],
+  ["パスワードを使い回していない","パスワード管理アプリの利用もおすすめ"],
+  ["知らないリンクや添付ファイルをすぐ開かない","送信元を確認してから開く"],
+  ["スマホを探す機能がONになっている","設定 → セキュリティ → デバイスを探す"]
+];
+function renderChecklist(){
+  const state = store.get("checklist", {});
+  const box = $("checklist"); box.innerHTML = "";
+  CHECK_ITEMS.forEach((item, i) => {
+    const div = document.createElement("div"); div.className = "checkitem";
+    div.innerHTML = '<input type="checkbox" id="chk'+i+'" '+(state[i]?"checked":"")+'>' +
+      '<label for="chk'+i+'"><b>'+esc(item[0])+'</b><br><span class="muted">'+esc(item[1])+'</span></label>';
+    box.appendChild(div);
+    div.querySelector("input").addEventListener("change", e => {
+      const s = store.get("checklist", {}); s[i] = e.target.checked; store.set("checklist", s);
+      renderSecurityRate();
+    });
+  });
+  renderSecurityRate();
+}
+function securityRate(){
+  const state = store.get("checklist", {});
+  const done = CHECK_ITEMS.filter((_, i) => state[i]).length;
+  return Math.round(done / CHECK_ITEMS.length * 100);
+}
+function renderSecurityRate(){
+  const r = securityRate();
+  $("securityRate").textContent = "達成率 " + r + "%";
+  $("dSecurity").textContent = r + "%";
+}
+
+/* ---------- バッテリー ---------- */
+let batteryObj = null;
+async function initBattery(){
+  if(navigator.getBattery){
+    try{
+      batteryObj = await navigator.getBattery();
+      const show = () => {
+        $("batteryNow").innerHTML = "今の残量: <b>" + Math.round(batteryObj.level*100) + "%</b>" +
+          (batteryObj.charging ? "（充電中）" : "（充電していません）");
+      };
+      batteryObj.addEventListener("levelchange", show);
+      batteryObj.addEventListener("chargingchange", show);
+      show();
+      return;
+    }catch(e){ /* fallthrough */ }
+  }
+  $("batteryNow").textContent = "この環境では残量を自動で読めません。下の手入力で記録してください。";
+}
+function recordBattery(level, charging){
+  const logs = store.get("batteryLogs", []);
+  logs.push({t: Date.now(), level: level, charging: !!charging});
+  store.set("batteryLogs", logs.slice(-100));
+  renderBatteryStats();
+}
+function drainRate(){
+  const logs = store.get("batteryLogs", []).filter(l => !l.charging);
+  if(logs.length < 2) return null;
+  const a = logs[logs.length-2], b = logs[logs.length-1];
+  const hours = (b.t - a.t) / 3600000;
+  if(hours < 0.1 || a.level <= b.level) return null;
+  return {rate: (a.level - b.level) / hours, level: b.level};
+}
+function renderBatteryStats(){
+  const logs = store.get("batteryLogs", []);
+  const box = $("batteryStats");
+  if(!logs.length){ box.innerHTML = '<p class="muted">まだ記録がありません。数時間あけて2回記録すると、減る速さが分かります。</p>'; return; }
+  let html = "<h3>記録（直近5件）</h3><table><tr><th>日時</th><th>残量</th><th>状態</th></tr>";
+  logs.slice(-5).reverse().forEach(l => {
+    const d = new Date(l.t);
+    html += "<tr><td>"+fmtDate(l.t)+" "+d.getHours()+":"+String(d.getMinutes()).padStart(2,"0")+"</td><td>"+l.level+"%</td><td>"+(l.charging?"充電中":"使用中")+"</td></tr>";
+  });
+  html += "</table>";
+  const dr = drainRate();
+  if(dr){
+    html += "<p>減る速さの目安: <b>1時間に約 " + dr.rate.toFixed(1) + "%</b></p>";
+    if(dr.level > 20) html += "<p class='muted'>このペースだと、残量20%まで約 " + ((dr.level-20)/dr.rate).toFixed(1) + " 時間、0%まで約 " + (dr.level/dr.rate).toFixed(1) + " 時間です（目安）。</p>";
+    $("dBattery").textContent = dr.rate.toFixed(1) + "%/時間";
+  } else {
+    html += '<p class="muted">数時間あけて、充電していない時にもう1回記録すると減る速さが計算できます。</p>';
+  }
+  box.innerHTML = html;
+}
+$("recordBattery").addEventListener("click", () => {
+  if(batteryObj){ recordBattery(Math.round(batteryObj.level*100), batteryObj.charging); }
+  else { alert("残量を自動で読めない環境です。手入力で記録してください。"); }
+});
+$("recordManual").addEventListener("click", () => {
+  const v = parseInt($("manualLevel").value, 10);
+  if(isNaN(v) || v < 0 || v > 100){ alert("0〜100の数字を入れてください。"); return; }
+  recordBattery(v, false);
+});
+
+/* ---------- ファイル点検 ---------- */
+const CATS = [
+  ["写真", /\.(jpe?g|png|gif|webp|heic|heif|bmp)$/i],
+  ["動画", /\.(mp4|mov|mkv|webm|avi|3gp)$/i],
+  ["音声", /\.(mp3|m4a|wav|flac|ogg|aac)$/i],
+  ["文書", /\.(pdf|docx?|xlsx?|pptx?|txt|csv|md)$/i],
+  ["APK", /\.(apk|apks|xapk|aab)$/i],
+  ["圧縮", /\.(zip|rar|7z|tar|gz)$/i]
+];
+function category(name){
+  for(const [label, re] of CATS) if(re.test(name)) return label;
+  return "その他";
+}
+const EXEC_RE = /\.(apk|exe|bat|cmd|js|vbs|scr|ps1|msi|jar|sh)$/i;
+const DOUBLE_RE = /\.(pdf|jpe?g|png|docx?|xlsx?|txt|zip)\.(apk|exe|bat|js|vbs|scr)$/i;
+const CACHE_RE = /(cache|tmp|temp|thumbnail|\.thumbs|\.log$|\.bak$|backup)/i;
+const SHOT_RE = /(screenshot|スクリーンショット|screen_?shot)/i;
+
+async function magicMismatch(file){
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  const sigs = {jpg:[0xFF,0xD8], jpeg:[0xFF,0xD8], png:[0x89,0x50], gif:[0x47,0x49],
+    pdf:[0x25,0x50], zip:[0x50,0x4B], apk:[0x50,0x4B]};
+  if(!sigs[ext] || file.size < 4) return false;
+  try{
+    const buf = new Uint8Array(await file.slice(0,4).arrayBuffer());
+    return !(buf[0] === sigs[ext][0] && buf[1] === sigs[ext][1]);
+  }catch(e){ return false; }
+}
+async function sha256(file){
+  const buf = await file.arrayBuffer();
+  const hash = await crypto.subtle.digest("SHA-256", buf);
+  return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2,"0")).join("");
+}
+
+let lastCandidates = [];
+async function scan(fileList){
+  const files = Array.from(fileList);
+  if(!files.length) return;
+  $("scanProgress").classList.remove("hidden");
+  const setProgress = (done, total, label) => {
+    $("scanBar").value = total ? Math.round(done/total*100) : 0;
+    $("scanProgressText").textContent = label + "（" + done + " / " + total + "）";
+  };
+  const now = Date.now(), DAY = 86400000;
+  const cats = {}, total = {size:0, count:files.length};
+  const large = [], old = [], shots = [], apkRemains = [], cacheLike = [], empty = [], danger = [];
+  files.forEach(f => {
+    const path = f.webkitRelativePath || f.name;
+    const cat = category(f.name);
+    cats[cat] = cats[cat] || {size:0, count:0};
+    cats[cat].size += f.size; cats[cat].count++;
+    total.size += f.size;
+    const item = {file:f, path:path};
+    if(f.size >= 30*1024*1024) large.push(item);
+    if(now - f.lastModified > 180*DAY) old.push(item);
+    if(SHOT_RE.test(path) && now - f.lastModified > 180*DAY) shots.push(item);
+    if(/\.(apk|apks|xapk|aab)$/i.test(f.name)) apkRemains.push(item);
+    if(CACHE_RE.test(path)) cacheLike.push(item);
+    if(f.size === 0) empty.push(item);
+    if(DOUBLE_RE.test(f.name)) danger.push({...item, reason:"二重拡張子です（文書に見せかけた実行ファイルの可能性）"});
+    else if(EXEC_RE.test(f.name) && !/\.apk$/i.test(f.name)) danger.push({...item, reason:"実行形式のファイルです。心当たりがなければ開かないでください"});
+  });
+  // マジックナンバー不一致（先頭バイト検査、上限300件）
+  const magicTargets = files.filter(f => /\.(jpe?g|png|gif|pdf|zip|apk)$/i.test(f.name)).slice(0,300);
+  for(let i = 0; i < magicTargets.length; i++){
+    if(await magicMismatch(magicTargets[i])){
+      danger.push({file:magicTargets[i], path:magicTargets[i].webkitRelativePath || magicTargets[i].name,
+        reason:"拡張子と中身の形式が一致しません"});
+    }
+    if(i % 20 === 0) setProgress(i, magicTargets.length, "中身を確認中");
+  }
+  // 重複: 同サイズ候補をSHA-256で確定（各50MB以下、上限200件）
+  const bySize = {};
+  files.forEach(f => { if(f.size > 0 && f.size <= 50*1024*1024){ (bySize[f.size] = bySize[f.size] || []).push(f); } });
+  const dupCandidates = Object.values(bySize).filter(g => g.length > 1).flat().slice(0,200);
+  const byHash = {};
+  for(let i = 0; i < dupCandidates.length; i++){
+    try{
+      const h = await sha256(dupCandidates[i]);
+      (byHash[h] = byHash[h] || []).push(dupCandidates[i]);
+    }catch(e){}
+    if(i % 5 === 0) setProgress(i, dupCandidates.length, "重複を確認中");
+  }
+  const dupGroups = Object.values(byHash).filter(g => g.length > 1);
+  const dupExtra = [];
+  dupGroups.forEach(g => g.slice(1).forEach(f => dupExtra.push({file:f, path:f.webkitRelativePath || f.name})));
+  $("scanProgress").classList.add("hidden");
+
+  const bySizeDesc = (a,b) => b.file.size - a.file.size;
+  [large, old, shots, apkRemains, cacheLike].forEach(a => a.sort(bySizeDesc));
+
+  // 削除候補（安全寄り）: 空ファイル・APK残骸・キャッシュ候補・重複の余分・古いスクショ
+  const candMap = new Map();
+  [...empty, ...apkRemains, ...cacheLike, ...dupExtra, ...shots].forEach(it => {
+    if(!candMap.has(it.path)) candMap.set(it.path, it);
+  });
+  lastCandidates = Array.from(candMap.values()).sort(bySizeDesc);
+  const freeable = lastCandidates.reduce((s,it) => s + it.file.size, 0);
+
+  let html = "<h3>結果</h3><p>調べたファイル: <b>" + total.count + "件</b> / 合計 <b>" + fmtSize(total.size) + "</b></p>";
+  const maxCat = Math.max(1, ...Object.values(cats).map(c => c.size));
+  Object.entries(cats).sort((a,b) => b[1].size - a[1].size).forEach(([label,c]) => {
+    html += '<div class="catrow"><span>'+label+'（'+c.count+'件）</span><span>'+fmtSize(c.size)+'</span></div>' +
+      '<div class="bar"><div style="width:'+Math.round(c.size/maxCat*100)+'%"></div></div>';
+  });
+
+  const listSection = (title, items, note) => {
+    if(!items.length) return "";
+    let s = "<h3>" + title + "（" + items.length + "件 / " + fmtSize(items.reduce((x,it)=>x+it.file.size,0)) + "）</h3>";
+    if(note) s += '<p class="muted">' + note + "</p>";
+    s += '<ul class="files">';
+    items.slice(0,15).forEach(it => {
+      s += '<li><div><div class="fname">' + esc(it.path) + '</div><div class="fmeta">' +
+        fmtSize(it.file.size) + " / " + fmtDate(it.file.lastModified) + "</div>" +
+        (it.reason ? '<div class="reason">' + esc(it.reason) + "</div>" : "") + "</div></li>";
+    });
+    if(items.length > 15) s += '<li class="muted">ほか ' + (items.length-15) + " 件</li>";
+    return s + "</ul>";
+  };
+  html += listSection("危険の疑い", danger, "心当たりのないファイルは開かず、ファイルアプリで削除を検討してください。");
+  html += listSection("重複ファイル（余分な分）", dupExtra, "中身の指紋（SHA-256）が完全一致したものです。1つ残して消せます。");
+  html += listSection("APK残骸", apkRemains, "インストール済みなら基本的に消して大丈夫です。");
+  html += listSection("キャッシュっぽいファイル", cacheLike, "名前から候補にしたものです。中身を確認してから消してください。");
+  html += listSection("空ファイル", empty);
+  html += listSection("古いスクリーンショット（180日以上前）", shots);
+  html += listSection("大きいファイル（30MB以上）", large);
+  html += listSection("古いファイル（180日以上前）", old);
+
+  html += "<h3>削除候補リスト</h3>";
+  html += "<p>安全寄りの候補をまとめました。消したいものにチェックを入れて、一覧を保存し、ファイルアプリでその名前を探して消してください（この画面からは直接消せません）。</p>";
+  html += '<div class="btnrow"><button id="selectSafe" class="subbtn" type="button">全部チェック</button>' +
+          '<button id="copyList" class="subbtn" type="button">一覧をコピー</button>' +
+          '<button id="saveList" class="subbtn" type="button">一覧をテキスト保存</button></div>';
+  html += '<p><b id="candTotal"></b></p><ul class="files" id="candList">';
+  lastCandidates.slice(0,50).forEach((it,i) => {
+    html += '<li><input type="checkbox" class="cand" data-i="'+i+'"><div><div class="fname">' + esc(it.path) +
+      '</div><div class="fmeta">' + fmtSize(it.file.size) + "</div></div></li>";
+  });
+  if(lastCandidates.length > 50) html += '<li class="muted">ほか ' + (lastCandidates.length-50) + " 件（上位50件を表示）</li>";
+  if(!lastCandidates.length) html += '<li class="muted">削除候補はありませんでした。</li>';
+  html += "</ul>";
+  $("scanResult").innerHTML = html;
+
+  const updateCandTotal = () => {
+    let n = 0, s = 0;
+    document.querySelectorAll(".cand:checked").forEach(cb => { n++; s += lastCandidates[+cb.dataset.i].file.size; });
+    $("candTotal").textContent = "チェック中: " + n + "件 / 空く容量 " + fmtSize(s);
+  };
+  document.querySelectorAll(".cand").forEach(cb => cb.addEventListener("change", updateCandTotal));
+  updateCandTotal();
+  const checkedItems = () => Array.from(document.querySelectorAll(".cand:checked")).map(cb => lastCandidates[+cb.dataset.i]);
+  $("selectSafe").addEventListener("click", () => {
+    document.querySelectorAll(".cand").forEach(cb => cb.checked = true); updateCandTotal();
+  });
+  $("copyList").addEventListener("click", async () => {
+    const text = checkedItems().map(it => it.path + " (" + fmtSize(it.file.size) + ")").join("\n");
+    if(!text){ alert("先にチェックを入れてください。"); return; }
+    try{ await navigator.clipboard.writeText(text); alert("コピーしました。"); }
+    catch(e){ alert("コピーできませんでした。テキスト保存を使ってください。"); }
+  });
+  $("saveList").addEventListener("click", () => {
+    const text = checkedItems().map(it => it.path + " (" + fmtSize(it.file.size) + ")").join("\n");
+    if(!text){ alert("先にチェックを入れてください。"); return; }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], {type:"text/plain"}));
+    a.download = "削除候補リスト.txt"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+
+  // レポート保存とダッシュボード更新
+  const reports = store.get("reports", []);
+  reports.push({t: Date.now(), count: total.count, size: total.size, freeable: freeable, danger: danger.length});
+  store.set("reports", reports.slice(-52));
+  renderReports(); renderDashboard();
+}
+
+$("pickFolder").addEventListener("click", () => $("folderInput").click());
+$("pickFiles").addEventListener("click", () => $("filesInput").click());
+$("folderInput").addEventListener("change", e => { scan(e.target.files); e.target.value = ""; });
+$("filesInput").addEventListener("change", e => { scan(e.target.files); e.target.value = ""; });
+
+/* ---------- レポート・次回予定 ---------- */
+const INTERVAL_DAYS = 7;
+function renderReports(){
+  const reports = store.get("reports", []);
+  const box = $("reportList");
+  if(!reports.length){
+    box.innerHTML = '<p class="muted">まだ記録がありません。ファイル点検をすると自動で保存されます。</p>';
+    return;
+  }
+  let html = "<table><tr><th>日時</th><th>調べた容量</th><th>空けられる候補</th><th>危険の疑い</th></tr>";
+  reports.slice(-10).reverse().forEach(r => {
+    html += "<tr><td>"+fmtDate(r.t)+"</td><td>"+fmtSize(r.size)+"</td><td>"+fmtSize(r.freeable)+"</td><td>"+r.danger+"件</td></tr>";
+  });
+  html += "</table>";
+  if(reports.length >= 2){
+    const a = reports[reports.length-2], b = reports[reports.length-1];
+    const diff = b.freeable - a.freeable;
+    html += "<p class='muted'>前回との差: 空けられる候補が " + (diff >= 0 ? "+" : "−") + fmtSize(Math.abs(diff)) + " 変化しました。</p>";
+  }
+  box.innerHTML = html;
+}
+function renderDashboard(){
+  const reports = store.get("reports", []);
+  const banner = $("dueBanner");
+  if(!reports.length){
+    banner.className = "banner due show";
+    banner.textContent = "初回の点検がまだです。Downloadフォルダから試してみましょう。";
+    return;
+  }
+  const last = reports[reports.length-1];
+  $("dFreeable").textContent = fmtSize(last.freeable);
+  $("dDanger").textContent = last.danger + "件";
+  const next = last.t + INTERVAL_DAYS * 86400000;
+  $("dNext").textContent = "前回点検: " + fmtDate(last.t) + " / 次回予定: " + fmtDate(next) + "（週1回）";
+  if(Date.now() >= next){
+    banner.className = "banner due show";
+    banner.textContent = "点検の時間です。Downloadフォルダを選んで点検してみましょう。";
+  } else {
+    banner.className = "banner";
+    banner.textContent = "";
+  }
+}
+
+/* ---------- インストール案内 ---------- */
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  installPrompt = e;
+  $("installBtn").classList.remove("hidden");
+});
+$("installBtn").addEventListener("click", async () => {
+  if(!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  $("installBtn").classList.add("hidden");
+});
+
+/* ---------- Service Worker ---------- */
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js").then(reg => {
+    reg.addEventListener("updatefound", () => {
+      const worker = reg.installing;
+      if(!worker) return;
+      worker.addEventListener("statechange", () => {
+        if(worker.state === "installed" && navigator.serviceWorker.controller){
+          $("updateBanner").classList.add("show");
+        }
+      });
+    });
+  }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if(reloaded) return; reloaded = true; location.reload();
+  });
+}
+$("reloadBtn").addEventListener("click", () => location.reload());
+
+/* ---------- 初期化 ---------- */
+renderChecklist();
+initBattery();
+renderBatteryStats();
+renderReports();
+renderDashboard();
+</script>
+</body>
+</html>
