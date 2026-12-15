@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>スマホフルスキャン整理</title>
-<meta name="description" content="スマホのファイルを点検して、重複・大きいファイル・危険の疑い・バッテリーを見える化するアプリ。データは端末の外に送りません。">
+<meta name="description" content="スマホのファイルをフルスキャンして、確認してから削除候補を整理するアプリ。データは端末の外に送りません。">
 <meta name="theme-color" content="#0b5563">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
@@ -14,11 +14,13 @@
   --bg:#f4f7f8; --card:#ffffff; --text:#17252b; --muted:#5b6b72;
   --accent:#0b5563; --accent2:#0e7c86; --warn:#b3261e; --warnbg:#fdecea;
   --ok:#137333; --okbg:#e6f4ea; --line:#d8e2e6; --chip:#e8f1f3;
+  --amber:#8a5a00; --amberbg:#fff4d6;
 }
 @media (prefers-color-scheme: dark){
   :root{ --bg:#10181b; --card:#1a2429; --text:#e8f0f2; --muted:#9db0b8;
     --accent:#35b6c4; --accent2:#35b6c4; --warn:#ff8a80; --warnbg:#3a1d1b;
-    --ok:#7dd79a; --okbg:#17301f; --line:#2c3a40; --chip:#22323a; }
+    --ok:#7dd79a; --okbg:#17301f; --line:#2c3a40; --chip:#22323a;
+    --amber:#ffd479; --amberbg:#38300f; }
 }
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
@@ -37,6 +39,8 @@ button{font:inherit;background:var(--accent);color:#fff;border:0;border-radius:1
   padding:13px 18px;font-size:1rem;cursor:pointer;min-height:48px}
 @media (prefers-color-scheme: dark){button{color:#06222a;font-weight:700}}
 button.subbtn{background:var(--chip);color:var(--text)}
+button.big{width:100%;font-size:1.15rem;padding:18px;font-weight:700}
+button:disabled{opacity:.45}
 button:active{opacity:.8}
 .btnrow{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -55,9 +59,14 @@ ul.files li{border-top:1px solid var(--line);padding:9px 0;display:flex;gap:10px
 ul.files li:first-child{border-top:0}
 .fname{word-break:break-all;font-size:.95rem}
 .fmeta{color:var(--muted);font-size:.85rem}
-.reason{color:var(--warn);font-size:.88rem}
+.reason{font-size:.88rem}
+.reason.danger{color:var(--warn)}
+.reason.safe{color:var(--ok)}
+.reason.confirm{color:var(--amber)}
+.thumb{width:52px;height:52px;object-fit:cover;border-radius:8px;flex:none;background:var(--chip)}
 input[type=checkbox]{width:22px;height:22px;flex:none;margin-top:2px}
 input[type=number]{font:inherit;width:90px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
+input[type=search],select{font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);min-height:48px}
 progress{width:100%;height:18px}
 table{width:100%;border-collapse:collapse;font-size:.93rem}
 td,th{border-top:1px solid var(--line);padding:7px 4px;text-align:left;vertical-align:top}
@@ -65,6 +74,32 @@ td,th{border-top:1px solid var(--line);padding:7px 4px;text-align:left;vertical-
 .checkitem:first-of-type{border-top:0}
 .hidden{display:none}
 footer{color:var(--muted);font-size:.85rem;margin-top:20px}
+/* 3ステップ表示 */
+.steps{display:flex;gap:6px;margin:12px 0}
+.step{flex:1;text-align:center;padding:9px 2px;border-radius:10px;background:var(--chip);color:var(--muted);font-size:.9rem}
+.step.on{background:var(--accent);color:#fff;font-weight:700}
+@media (prefers-color-scheme: dark){.step.on{color:#06222a}}
+.step.done{background:var(--okbg);color:var(--ok)}
+.guide{list-style:none;margin:8px 0;padding:0}
+.guide li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
+.guide li:first-child{border-top:0}
+.guide .mark{flex:none;width:26px;height:26px;border-radius:50%;background:var(--chip);text-align:center;line-height:26px;font-size:.9rem}
+.guide li.done .mark{background:var(--okbg);color:var(--ok)}
+.guide li.next .mark{background:var(--accent);color:#fff}
+@media (prefers-color-scheme: dark){.guide li.next .mark{color:#06222a}}
+.group{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:14px 0}
+.group.safe{background:var(--okbg)}
+.group.confirm{background:var(--amberbg)}
+.group.danger{background:var(--warnbg)}
+.group h3{margin-top:2px}
+.stickybar{position:sticky;bottom:0;background:var(--card);border-top:2px solid var(--accent);
+  padding:12px 4px;margin:16px -4px -4px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.stickybar .selinfo{font-weight:700}
+.modalwrap{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:50}
+.modalwrap.show{display:flex}
+.modal{background:var(--card);color:var(--text);width:100%;max-width:640px;max-height:88vh;overflow:auto;
+  border-radius:18px 18px 0 0;padding:20px 18px 28px}
+.modal h3{margin-top:0;font-size:1.15rem}
 </style>
 </head>
 <body>
@@ -94,16 +129,80 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
 
 <section id="scan">
   <h2>ファイル点検</h2>
-  <p>調べたいフォルダかファイルを選んでください。おすすめは <b>Download</b> フォルダ、次に <b>DCIM</b>（写真）です。</p>
-  <div class="btnrow">
-    <button id="pickFolder" type="button">フォルダを選んで点検</button>
-    <button id="pickFiles" class="subbtn" type="button">ファイルを選んで点検</button>
+  <p>流れは3ステップです。<b>①フルスキャン → ②自分で確認 → ③削除</b>。勝手に消すことはありません。</p>
+  <div class="steps" id="stepBar">
+    <div class="step on" data-step="1">① フルスキャン</div>
+    <div class="step" data-step="2">② 確認</div>
+    <div class="step" data-step="3">③ 削除</div>
   </div>
-  <input id="folderInput" type="file" webkitdirectory multiple class="hidden">
-  <input id="filesInput" type="file" multiple class="hidden">
-  <div id="scanProgress" class="hidden"><p class="muted" id="scanProgressText">点検中…</p><progress id="scanBar" max="100" value="0"></progress></div>
-  <div id="scanResult"></div>
+
+  <!-- ステップ1: フルスキャン -->
+  <div id="step1">
+    <p class="muted">ブラウザの仕様で、スマホ全体を自動では調べられません。フォルダを1つずつ選んで積み上げると、その範囲を全部調べます。下の順番がおすすめです。</p>
+    <ul class="guide" id="guideList"></ul>
+    <div class="btnrow">
+      <button id="fullScanBtn" class="big" type="button">フルスキャン開始（Downloadを選ぶ）</button>
+    </div>
+    <div class="btnrow">
+      <button id="pickOtherFolder" class="subbtn" type="button">別のフォルダを選ぶ</button>
+      <button id="pickFiles" class="subbtn" type="button">ファイルを選ぶ</button>
+      <button id="pickFsa" class="subbtn hidden" type="button">フォルダを選ぶ（削除までできる方式）</button>
+    </div>
+    <input id="folderInput" type="file" webkitdirectory multiple class="hidden">
+    <input id="filesInput" type="file" multiple class="hidden">
+    <div id="scanProgress" class="hidden">
+      <p class="muted" id="scanProgressText">スキャン中…</p>
+      <progress id="scanBar" max="100" value="0"></progress>
+    </div>
+    <div id="scanSummary"></div>
+    <div class="btnrow hidden" id="step1Actions">
+      <button id="toStep2" type="button">ここまでで結果を見る（②確認へ）</button>
+      <button id="resetScan" class="subbtn" type="button">最初からやり直す</button>
+    </div>
+  </div>
+
+  <!-- ステップ2: 確認 -->
+  <div id="step2" class="hidden">
+    <div id="resultSummary"></div>
+    <div class="btnrow">
+      <input id="searchBox" type="search" placeholder="ファイル名で検索" style="flex:1;min-width:160px">
+      <select id="sortSel" aria-label="並び替え">
+        <option value="size">容量が大きい順</option>
+        <option value="dateOld">古い順</option>
+        <option value="dateNew">新しい順</option>
+        <option value="name">名前順</option>
+      </select>
+    </div>
+    <div class="btnrow">
+      <button id="selectSafe" class="subbtn" type="button">安全な候補をまとめて選択</button>
+      <button id="clearSel" class="subbtn" type="button">選択を全部外す</button>
+      <button id="backStep1" class="subbtn" type="button">①に戻ってフォルダを追加</button>
+    </div>
+    <div id="groups"></div>
+    <div class="stickybar">
+      <span class="selinfo" id="selInfo">選択中: 0件 / 0 B</span>
+      <button id="toStep3" type="button" disabled>削除へ進む（③）</button>
+    </div>
+  </div>
+
+  <!-- ステップ3: 削除の完了記録 -->
+  <div id="step3" class="hidden">
+    <div id="deleteDone"></div>
+  </div>
 </section>
+
+<!-- 最終確認モーダル -->
+<div class="modalwrap" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="modal">
+    <h3 id="confirmTitle">③ 削除の最終確認</h3>
+    <div id="confirmBody"></div>
+    <div class="btnrow">
+      <button id="doDeleteList" type="button">この内容で削除リストを作る</button>
+      <button id="doRealDelete" class="hidden" type="button">この内容で実際に削除する</button>
+      <button id="cancelDelete" class="subbtn" type="button">戻って見直す</button>
+    </div>
+  </div>
+</div>
 
 <section id="battery">
   <h2>バッテリー</h2>
@@ -139,6 +238,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
 <section id="reports">
   <h2>点検の記録</h2>
   <div id="reportList"><p class="muted">まだ記録がありません。ファイル点検をすると自動で保存されます。</p></div>
+  <div id="deleteLog"></div>
 </section>
 
 <section id="install">
@@ -154,9 +254,9 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
 <section id="limits">
   <h2>このアプリでできないこと</h2>
   <ul>
-    <li>スマホ全体を自動で全部調べること（Androidの仕様で、調べる範囲は毎回選ぶ必要があります）</li>
+    <li>スマホ全体を自動で全部調べること（Androidの仕様で、調べる範囲はフォルダごとに選ぶ必要があります）</li>
     <li>他のアプリのキャッシュや内部データを直接消すこと</li>
-    <li>選んだファイルをこの画面から直接削除すること（削除候補リストを作るので、ファイルアプリで消してください）</li>
+    <li>通常の環境では、この画面からファイルを直接削除すること（削除リストを作るので、ファイルアプリで消してください。対応環境では確認付きで実削除も試せます）</li>
     <li>ウイルスかどうかを確定すること（「危険の疑い」として理由を表示します）</li>
   </ul>
 </section>
@@ -178,6 +278,7 @@ function fmtSize(n){
 }
 function fmtDate(t){ const d = new Date(t); return d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate(); }
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+const yieldUI = () => new Promise(r => setTimeout(r, 0));
 
 /* ---------- セキュリティ自己点検 ---------- */
 const CHECK_ITEMS = [
@@ -278,7 +379,16 @@ $("recordManual").addEventListener("click", () => {
   recordBattery(v, false);
 });
 
-/* ---------- ファイル点検 ---------- */
+/* ============================================================
+   ファイル点検: ①フルスキャン → ②確認 → ③削除
+   ============================================================ */
+const GUIDE = [
+  {label:"Download", hint:"ダウンロードしたファイル。まずここから"},
+  {label:"DCIM", hint:"カメラの写真・動画"},
+  {label:"Pictures", hint:"スクリーンショットや保存した画像"},
+  {label:"Documents", hint:"文書ファイル"},
+  {label:"その他", hint:"気になるフォルダがあれば追加"}
+];
 const CATS = [
   ["写真", /\.(jpe?g|png|gif|webp|heic|heif|bmp)$/i],
   ["動画", /\.(mp4|mov|mkv|webm|avi|3gp)$/i],
@@ -295,6 +405,74 @@ const EXEC_RE = /\.(apk|exe|bat|cmd|js|vbs|scr|ps1|msi|jar|sh)$/i;
 const DOUBLE_RE = /\.(pdf|jpe?g|png|docx?|xlsx?|txt|zip)\.(apk|exe|bat|js|vbs|scr)$/i;
 const CACHE_RE = /(cache|tmp|temp|thumbnail|\.thumbs|\.log$|\.bak$|backup)/i;
 const SHOT_RE = /(screenshot|スクリーンショット|screen_?shot)/i;
+const IMG_RE = /\.(jpe?g|png|gif|webp|bmp)$/i;
+
+const S = {
+  items: new Map(),       // key -> {key,file,path,parentHandle,name}
+  folders: [],            // {label,count,size}
+  guideDone: new Set(),   // GUIDEのindex
+  analyzed: null,         // {cats,total,groups:{safe,confirm,danger},freeable,dangerCount}
+  selected: new Set(),    // key
+  expanded: {},           // group -> true
+  thumbUrls: [],
+  reportSavedFor: "",
+  deleteTargets: []       // ステップ3の対象
+};
+
+function setStep(n){
+  document.querySelectorAll("#stepBar .step").forEach(el => {
+    const s = +el.dataset.step;
+    el.className = "step" + (s === n ? " on" : (s < n ? " done" : ""));
+  });
+  $("step1").classList.toggle("hidden", n !== 1);
+  $("step2").classList.toggle("hidden", n !== 2);
+  $("step3").classList.toggle("hidden", n !== 3);
+}
+function nextGuideIndex(){
+  for(let i = 0; i < GUIDE.length; i++) if(!S.guideDone.has(i)) return i;
+  return -1;
+}
+function renderGuide(){
+  const next = nextGuideIndex();
+  $("guideList").innerHTML = GUIDE.map((g, i) => {
+    const done = S.guideDone.has(i);
+    const cls = done ? "done" : (i === next ? "next" : "");
+    const mark = done ? "✓" : (i + 1);
+    const folder = S.folders.find(f => f.guideIndex === i);
+    const extra = folder ? "（" + folder.count + "件 / " + fmtSize(folder.size) + " 調べました）" : "";
+    return '<li class="'+cls+'"><span class="mark">'+mark+'</span><div><b>'+esc(g.label)+'</b>'+esc(extra)+
+      '<br><span class="muted">'+esc(g.hint)+'</span></div></li>';
+  }).join("");
+  const btn = $("fullScanBtn");
+  if(next >= 0){
+    btn.textContent = (S.items.size ? "続けてスキャン（" : "フルスキャン開始（") + GUIDE[next].label + "を選ぶ）";
+    btn.disabled = false;
+  } else {
+    btn.textContent = "おすすめフォルダは全部調べました";
+    btn.disabled = true;
+  }
+  $("step1Actions").classList.toggle("hidden", S.items.size === 0);
+}
+function setProgress(done, total, label){
+  $("scanProgress").classList.remove("hidden");
+  $("scanBar").value = total ? Math.round(done/total*100) : 0;
+  $("scanProgressText").textContent = label + "（" + done + " / " + total + "件）";
+}
+function hideProgress(){ $("scanProgress").classList.add("hidden"); }
+
+function addEntries(entries, label, guideIndex){
+  let added = 0, size = 0;
+  entries.forEach(e => {
+    const key = e.path + "|" + e.file.size + "|" + e.file.lastModified;
+    if(!S.items.has(key)){
+      S.items.set(key, {key:key, file:e.file, path:e.path, name:e.file.name, parentHandle:e.parentHandle || null});
+      added++; size += e.file.size;
+    }
+  });
+  S.folders.push({label:label, guideIndex:guideIndex, count:entries.length, size:entries.reduce((s,e)=>s+e.file.size,0)});
+  if(guideIndex != null && guideIndex >= 0) S.guideDone.add(guideIndex);
+  return added;
+}
 
 async function magicMismatch(file){
   const ext = (file.name.split(".").pop() || "").toLowerCase();
@@ -311,153 +489,504 @@ async function sha256(file){
   const hash = await crypto.subtle.digest("SHA-256", buf);
   return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2,"0")).join("");
 }
-
-let lastCandidates = [];
-async function scan(fileList){
-  const files = Array.from(fileList);
-  if(!files.length) return;
-  $("scanProgress").classList.remove("hidden");
-  const setProgress = (done, total, label) => {
-    $("scanBar").value = total ? Math.round(done/total*100) : 0;
-    $("scanProgressText").textContent = label + "（" + done + " / " + total + "）";
-  };
-  const now = Date.now(), DAY = 86400000;
-  const cats = {}, total = {size:0, count:files.length};
-  const large = [], old = [], shots = [], apkRemains = [], cacheLike = [], empty = [], danger = [];
-  files.forEach(f => {
-    const path = f.webkitRelativePath || f.name;
-    const cat = category(f.name);
-    cats[cat] = cats[cat] || {size:0, count:0};
-    cats[cat].size += f.size; cats[cat].count++;
-    total.size += f.size;
-    const item = {file:f, path:path};
-    if(f.size >= 30*1024*1024) large.push(item);
-    if(now - f.lastModified > 180*DAY) old.push(item);
-    if(SHOT_RE.test(path) && now - f.lastModified > 180*DAY) shots.push(item);
-    if(/\.(apk|apks|xapk|aab)$/i.test(f.name)) apkRemains.push(item);
-    if(CACHE_RE.test(path)) cacheLike.push(item);
-    if(f.size === 0) empty.push(item);
-    if(DOUBLE_RE.test(f.name)) danger.push({...item, reason:"二重拡張子です（文書に見せかけた実行ファイルの可能性）"});
-    else if(EXEC_RE.test(f.name) && !/\.apk$/i.test(f.name)) danger.push({...item, reason:"実行形式のファイルです。心当たりがなければ開かないでください"});
-  });
-  // マジックナンバー不一致（先頭バイト検査、上限300件）
-  const magicTargets = files.filter(f => /\.(jpe?g|png|gif|pdf|zip|apk)$/i.test(f.name)).slice(0,300);
-  for(let i = 0; i < magicTargets.length; i++){
-    if(await magicMismatch(magicTargets[i])){
-      danger.push({file:magicTargets[i], path:magicTargets[i].webkitRelativePath || magicTargets[i].name,
-        reason:"拡張子と中身の形式が一致しません"});
-    }
-    if(i % 20 === 0) setProgress(i, magicTargets.length, "中身を確認中");
+/* 似た写真: dHash（見た目の指紋）。9x8に縮小して隣との明暗を比べる */
+async function dHash(file){
+  const bmp = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  canvas.width = 9; canvas.height = 8;
+  const ctx = canvas.getContext("2d", {willReadFrequently:true});
+  ctx.drawImage(bmp, 0, 0, 9, 8);
+  if(bmp.close) bmp.close();
+  const data = ctx.getImageData(0, 0, 9, 8).data;
+  const gray = [];
+  for(let i = 0; i < 72; i++){
+    const o = i * 4;
+    gray.push(data[o]*0.299 + data[o+1]*0.587 + data[o+2]*0.114);
   }
+  let bits = "";
+  for(let y = 0; y < 8; y++){
+    for(let x = 0; x < 8; x++){
+      bits += gray[y*9+x] > gray[y*9+x+1] ? "1" : "0";
+    }
+  }
+  return bits;
+}
+function hamming(a, b){
+  let d = 0;
+  for(let i = 0; i < a.length; i++) if(a[i] !== b[i]) d++;
+  return d;
+}
+
+async function analyze(){
+  const entries = Array.from(S.items.values());
+  const now = Date.now(), DAY = 86400000;
+  const cats = {};
+  let totalSize = 0;
+  entries.forEach(it => {
+    it.safeReasons = []; it.confirmReasons = []; it.dangerReasons = [];
+    const cat = category(it.name);
+    cats[cat] = cats[cat] || {size:0, count:0};
+    cats[cat].size += it.file.size; cats[cat].count++;
+    totalSize += it.file.size;
+    if(it.file.size === 0) it.safeReasons.push("空ファイル（0バイト）");
+    if(/\.(apk|apks|xapk|aab)$/i.test(it.name)) it.safeReasons.push("APK残骸（インストール済みなら消して大丈夫）");
+    if(CACHE_RE.test(it.path)) it.safeReasons.push("キャッシュっぽい名前");
+    if(it.file.size >= 30*1024*1024) it.confirmReasons.push("大きいファイル（30MB以上）");
+    if(SHOT_RE.test(it.path) && now - it.file.lastModified > 180*DAY) it.confirmReasons.push("古いスクリーンショット（180日以上前）");
+    else if(now - it.file.lastModified > 180*DAY) it.confirmReasons.push("古いファイル（180日以上前）");
+    if(DOUBLE_RE.test(it.name)) it.dangerReasons.push("二重拡張子です（文書に見せかけた実行ファイルの可能性）");
+    else if(EXEC_RE.test(it.name) && !/\.apk$/i.test(it.name)) it.dangerReasons.push("実行形式のファイルです。心当たりがなければ開かないでください");
+  });
+
+  // 中身の形式チェック（上限300件）
+  const magicTargets = entries.filter(it => /\.(jpe?g|png|gif|pdf|zip|apk)$/i.test(it.name)).slice(0,300);
+  for(let i = 0; i < magicTargets.length; i++){
+    if(await magicMismatch(magicTargets[i].file)){
+      magicTargets[i].dangerReasons.push("拡張子と中身の形式が一致しません");
+    }
+    if(i % 20 === 0){ setProgress(i, magicTargets.length, "中身の形式を確認中"); await yieldUI(); }
+  }
+
   // 重複: 同サイズ候補をSHA-256で確定（各50MB以下、上限200件）
   const bySize = {};
-  files.forEach(f => { if(f.size > 0 && f.size <= 50*1024*1024){ (bySize[f.size] = bySize[f.size] || []).push(f); } });
+  entries.forEach(it => {
+    if(it.file.size > 0 && it.file.size <= 50*1024*1024){
+      (bySize[it.file.size] = bySize[it.file.size] || []).push(it);
+    }
+  });
   const dupCandidates = Object.values(bySize).filter(g => g.length > 1).flat().slice(0,200);
   const byHash = {};
   for(let i = 0; i < dupCandidates.length; i++){
     try{
-      const h = await sha256(dupCandidates[i]);
+      const h = await sha256(dupCandidates[i].file);
       (byHash[h] = byHash[h] || []).push(dupCandidates[i]);
     }catch(e){}
-    if(i % 5 === 0) setProgress(i, dupCandidates.length, "重複を確認中");
+    if(i % 5 === 0){ setProgress(i, dupCandidates.length, "重複を確認中（中身の指紋）"); await yieldUI(); }
   }
-  const dupGroups = Object.values(byHash).filter(g => g.length > 1);
-  const dupExtra = [];
-  dupGroups.forEach(g => g.slice(1).forEach(f => dupExtra.push({file:f, path:f.webkitRelativePath || f.name})));
-  $("scanProgress").classList.add("hidden");
-
-  const bySizeDesc = (a,b) => b.file.size - a.file.size;
-  [large, old, shots, apkRemains, cacheLike].forEach(a => a.sort(bySizeDesc));
-
-  // 削除候補（安全寄り）: 空ファイル・APK残骸・キャッシュ候補・重複の余分・古いスクショ
-  const candMap = new Map();
-  [...empty, ...apkRemains, ...cacheLike, ...dupExtra, ...shots].forEach(it => {
-    if(!candMap.has(it.path)) candMap.set(it.path, it);
+  Object.values(byHash).filter(g => g.length > 1).forEach(g => {
+    g.slice(1).forEach(it => it.safeReasons.push("重複ファイルの余分（中身が完全一致。1つ残して消せます）"));
   });
-  lastCandidates = Array.from(candMap.values()).sort(bySizeDesc);
-  const freeable = lastCandidates.reduce((s,it) => s + it.file.size, 0);
 
-  let html = "<h3>結果</h3><p>調べたファイル: <b>" + total.count + "件</b> / 合計 <b>" + fmtSize(total.size) + "</b></p>";
-  const maxCat = Math.max(1, ...Object.values(cats).map(c => c.size));
-  Object.entries(cats).sort((a,b) => b[1].size - a[1].size).forEach(([label,c]) => {
+  // 似た写真: dHash（画像のみ、上限300枚）
+  const images = entries.filter(it => IMG_RE.test(it.name) && it.file.size > 0).slice(0,300);
+  const hashed = [];
+  for(let i = 0; i < images.length; i++){
+    try{ hashed.push({it:images[i], hash:await dHash(images[i].file)}); }catch(e){}
+    if(i % 10 === 0){ setProgress(i, images.length, "似た写真を確認中"); await yieldUI(); }
+  }
+  const parent = hashed.map((_, i) => i);
+  const find = x => parent[x] === x ? x : (parent[x] = find(parent[x]));
+  for(let i = 0; i < hashed.length; i++){
+    for(let j = i+1; j < hashed.length; j++){
+      if(hamming(hashed[i].hash, hashed[j].hash) <= 6){
+        const a = find(i), b = find(j);
+        if(a !== b) parent[a] = b;
+      }
+    }
+    if(i % 40 === 0) await yieldUI();
+  }
+  const simGroups = {};
+  hashed.forEach((h, i) => { const r = find(i); (simGroups[r] = simGroups[r] || []).push(h.it); });
+  Object.values(simGroups).filter(g => g.length > 1).forEach(g => {
+    // 完全一致の重複として既に安全候補になっているものは二重に数えない
+    g.slice(1).forEach(it => {
+      if(!it.safeReasons.some(r => r.indexOf("重複") === 0)){
+        it.confirmReasons.push("似た写真（見た目が近い写真が他にあります）");
+      }
+    });
+  });
+
+  const groups = {safe:[], confirm:[], danger:[]};
+  entries.forEach(it => {
+    if(it.dangerReasons.length){ it.group = "danger"; groups.danger.push(it); }
+    else if(it.safeReasons.length){ it.group = "safe"; groups.safe.push(it); }
+    else if(it.confirmReasons.length){ it.group = "confirm"; groups.confirm.push(it); }
+    else it.group = null;
+  });
+  const freeable = groups.safe.reduce((s,it) => s + it.file.size, 0);
+  S.analyzed = {
+    cats:cats, totalCount:entries.length, totalSize:totalSize,
+    groups:groups, freeable:freeable, dangerCount:groups.danger.length
+  };
+  // 存在しなくなった選択を掃除
+  S.selected.forEach(k => { if(!S.items.has(k)) S.selected.delete(k); });
+  hideProgress();
+  return S.analyzed;
+}
+
+function renderScanSummary(){
+  const a = S.analyzed;
+  if(!a){ $("scanSummary").innerHTML = ""; return; }
+  const g = a.groups;
+  $("scanSummary").innerHTML =
+    "<h3>ここまでの結果</h3>" +
+    "<p>調べたファイル: <b>" + a.totalCount + "件</b> / 合計 <b>" + fmtSize(a.totalSize) + "</b></p>" +
+    "<ul>" +
+    "<li>安全に消せる候補: " + g.safe.length + "件 / " + fmtSize(g.safe.reduce((s,it)=>s+it.file.size,0)) + "</li>" +
+    "<li>確認してから消す候補: " + g.confirm.length + "件 / " + fmtSize(g.confirm.reduce((s,it)=>s+it.file.size,0)) + "</li>" +
+    "<li>危険の疑い: " + g.danger.length + "件</li>" +
+    "</ul>" +
+    '<p class="muted">別のフォルダも続けて調べられます。終わったら「ここまでで結果を見る」で②確認へ進んでください。</p>';
+  renderGuide();
+}
+
+async function afterAdd(label, guideIndex, entries){
+  if(!entries.length){
+    alert("ファイルが選ばれませんでした。フォルダを選んで「使用」や「許可」を押してください。");
+    return;
+  }
+  const added = addEntries(entries, label, guideIndex);
+  setProgress(0, entries.length, "スキャン中");
+  await yieldUI();
+  await analyze();
+  renderScanSummary();
+  if(added === 0){
+    $("scanSummary").innerHTML += '<p class="muted">※選んだフォルダは既に調べ済みでした（新しいファイルは増えていません）。</p>';
+  }
+  $("scan").scrollIntoView({behavior:"smooth"});
+}
+
+let pendingGuideIndex = null;
+function pickFolderFor(guideIndex){
+  pendingGuideIndex = guideIndex;
+  $("folderInput").click();
+}
+$("fullScanBtn").addEventListener("click", () => {
+  const next = nextGuideIndex();
+  if(next >= 0) pickFolderFor(next);
+});
+$("pickOtherFolder").addEventListener("click", () => pickFolderFor(null));
+$("pickFiles").addEventListener("click", () => { pendingGuideIndex = null; $("filesInput").click(); });
+$("folderInput").addEventListener("change", async e => {
+  const files = Array.from(e.target.files);
+  e.target.value = "";
+  const gi = pendingGuideIndex; pendingGuideIndex = null;
+  const label = gi != null ? GUIDE[gi].label :
+    (files[0] && files[0].webkitRelativePath ? files[0].webkitRelativePath.split("/")[0] : "フォルダ");
+  await afterAdd(label, gi, files.map(f => ({file:f, path:f.webkitRelativePath || f.name})));
+});
+$("filesInput").addEventListener("change", async e => {
+  const files = Array.from(e.target.files);
+  e.target.value = "";
+  await afterAdd("選んだファイル", null, files.map(f => ({file:f, path:f.name})));
+});
+
+/* File System Access API: 実削除できる環境用（対応ブラウザのみ表示） */
+if(window.showDirectoryPicker){
+  $("pickFsa").classList.remove("hidden");
+  $("pickFsa").addEventListener("click", async () => {
+    let dir;
+    try{ dir = await window.showDirectoryPicker(); }
+    catch(e){ return; } // キャンセル
+    const entries = [];
+    async function walk(handle, prefix){
+      for await (const child of handle.values()){
+        if(child.kind === "file"){
+          try{
+            const file = await child.getFile();
+            entries.push({file:file, path:prefix + child.name, parentHandle:handle});
+          }catch(e){}
+        } else if(child.kind === "directory"){
+          await walk(child, prefix + child.name + "/");
+        }
+        if(entries.length % 100 === 0) setProgress(entries.length, entries.length, "フォルダを読み取り中");
+      }
+    }
+    setProgress(0, 1, "フォルダを読み取り中");
+    await walk(dir, dir.name + "/");
+    await afterAdd(dir.name, null, entries);
+  });
+}
+
+$("resetScan").addEventListener("click", () => {
+  if(!confirm("調べた結果をリセットして最初からやり直しますか？（ファイル自体は消えません）")) return;
+  resetSession();
+});
+function resetSession(){
+  S.items.clear(); S.folders = []; S.guideDone.clear();
+  S.analyzed = null; S.selected.clear(); S.expanded = {};
+  S.reportSavedFor = ""; S.deleteTargets = [];
+  S.thumbUrls.forEach(u => URL.revokeObjectURL(u)); S.thumbUrls = [];
+  $("scanSummary").innerHTML = "";
+  $("groups").innerHTML = "";
+  renderGuide();
+  setStep(1);
+}
+
+/* ---------- ステップ2: 確認 ---------- */
+const GROUP_INFO = {
+  safe:    {title:"安全に消せる候補", note:"空ファイル・APK残骸・キャッシュ候補・重複の余分です。まとめて選択できます。"},
+  confirm: {title:"確認してから消す候補", note:"大きいファイル・古いファイル・似た写真です。要るかどうか自分で確認してください。"},
+  danger:  {title:"危険の疑い", note:"心当たりのないファイルは開かないでください。消す場合は自分でチェックを入れてください（自動選択はしません）。"}
+};
+function sortedItems(items){
+  const mode = $("sortSel").value;
+  const arr = items.slice();
+  if(mode === "size") arr.sort((a,b) => b.file.size - a.file.size);
+  else if(mode === "dateOld") arr.sort((a,b) => a.file.lastModified - b.file.lastModified);
+  else if(mode === "dateNew") arr.sort((a,b) => b.file.lastModified - a.file.lastModified);
+  else arr.sort((a,b) => a.path.localeCompare(b.path, "ja"));
+  return arr;
+}
+function renderStep2(){
+  const a = S.analyzed;
+  if(!a) return;
+  // 種類別容量
+  let html = "<h3>スキャン結果</h3><p>調べたファイル: <b>" + a.totalCount + "件</b> / 合計 <b>" + fmtSize(a.totalSize) + "</b>" +
+    "（" + S.folders.map(f => esc(f.label)).join("、") + "）</p>";
+  const maxCat = Math.max(1, ...Object.values(a.cats).map(c => c.size));
+  Object.entries(a.cats).sort((x,y) => y[1].size - x[1].size).forEach(([label,c]) => {
     html += '<div class="catrow"><span>'+label+'（'+c.count+'件）</span><span>'+fmtSize(c.size)+'</span></div>' +
       '<div class="bar"><div style="width:'+Math.round(c.size/maxCat*100)+'%"></div></div>';
   });
-
-  const listSection = (title, items, note) => {
-    if(!items.length) return "";
-    let s = "<h3>" + title + "（" + items.length + "件 / " + fmtSize(items.reduce((x,it)=>x+it.file.size,0)) + "）</h3>";
-    if(note) s += '<p class="muted">' + note + "</p>";
-    s += '<ul class="files">';
-    items.slice(0,15).forEach(it => {
-      s += '<li><div><div class="fname">' + esc(it.path) + '</div><div class="fmeta">' +
-        fmtSize(it.file.size) + " / " + fmtDate(it.file.lastModified) + "</div>" +
-        (it.reason ? '<div class="reason">' + esc(it.reason) + "</div>" : "") + "</div></li>";
+  html += '<p class="muted">消したいものにチェックを入れて、下の「削除へ進む」を押してください。まだ何も消えていません。</p>';
+  $("resultSummary").innerHTML = html;
+  renderGroups();
+  updateSelInfo();
+}
+function renderGroups(){
+  S.thumbUrls.forEach(u => URL.revokeObjectURL(u)); S.thumbUrls = [];
+  const q = $("searchBox").value.trim().toLowerCase();
+  const a = S.analyzed;
+  let html = "";
+  ["safe","confirm","danger"].forEach(gname => {
+    const info = GROUP_INFO[gname];
+    let items = a.groups[gname];
+    if(q) items = items.filter(it => it.path.toLowerCase().indexOf(q) >= 0);
+    items = sortedItems(items);
+    const totalSize = a.groups[gname].reduce((s,it) => s + it.file.size, 0);
+    html += '<div class="group '+gname+'"><h3>' + info.title + "（" + a.groups[gname].length + "件 / " + fmtSize(totalSize) + "）</h3>" +
+      '<p class="muted">' + info.note + "</p>";
+    if(!items.length){
+      html += '<p class="muted">' + (q ? "検索に合うものはありません。" : "該当なし。") + "</p></div>";
+      return;
+    }
+    const limit = S.expanded[gname] ? items.length : 50;
+    html += '<ul class="files">';
+    items.slice(0, limit).forEach(it => {
+      const reasons = it.dangerReasons.concat(it.safeReasons, it.confirmReasons);
+      let thumb = "";
+      if(IMG_RE.test(it.name)){
+        const url = URL.createObjectURL(it.file);
+        S.thumbUrls.push(url);
+        thumb = '<img class="thumb" src="' + url + '" alt="">';
+      }
+      html += '<li><input type="checkbox" class="sel" data-key="' + esc(it.key) + '"' +
+        (S.selected.has(it.key) ? " checked" : "") + '>' + thumb +
+        '<div><div class="fname">' + esc(it.path) + '</div>' +
+        '<div class="fmeta">' + fmtSize(it.file.size) + " / " + fmtDate(it.file.lastModified) + "</div>" +
+        reasons.map(r => '<div class="reason '+gname+'">' + esc(r) + "</div>").join("") +
+        "</div></li>";
     });
-    if(items.length > 15) s += '<li class="muted">ほか ' + (items.length-15) + " 件</li>";
-    return s + "</ul>";
-  };
-  html += listSection("危険の疑い", danger, "心当たりのないファイルは開かず、ファイルアプリで削除を検討してください。");
-  html += listSection("重複ファイル（余分な分）", dupExtra, "中身の指紋（SHA-256）が完全一致したものです。1つ残して消せます。");
-  html += listSection("APK残骸", apkRemains, "インストール済みなら基本的に消して大丈夫です。");
-  html += listSection("キャッシュっぽいファイル", cacheLike, "名前から候補にしたものです。中身を確認してから消してください。");
-  html += listSection("空ファイル", empty);
-  html += listSection("古いスクリーンショット（180日以上前）", shots);
-  html += listSection("大きいファイル（30MB以上）", large);
-  html += listSection("古いファイル（180日以上前）", old);
-
-  html += "<h3>削除候補リスト</h3>";
-  html += "<p>安全寄りの候補をまとめました。消したいものにチェックを入れて、一覧を保存し、ファイルアプリでその名前を探して消してください（この画面からは直接消せません）。</p>";
-  html += '<div class="btnrow"><button id="selectSafe" class="subbtn" type="button">全部チェック</button>' +
-          '<button id="copyList" class="subbtn" type="button">一覧をコピー</button>' +
-          '<button id="saveList" class="subbtn" type="button">一覧をテキスト保存</button></div>';
-  html += '<p><b id="candTotal"></b></p><ul class="files" id="candList">';
-  lastCandidates.slice(0,50).forEach((it,i) => {
-    html += '<li><input type="checkbox" class="cand" data-i="'+i+'"><div><div class="fname">' + esc(it.path) +
-      '</div><div class="fmeta">' + fmtSize(it.file.size) + "</div></div></li>";
+    html += "</ul>";
+    if(items.length > limit){
+      html += '<button class="subbtn moreBtn" data-group="'+gname+'" type="button">もっと見る（残り ' + (items.length-limit) + "件）</button>";
+    }
+    html += "</div>";
   });
-  if(lastCandidates.length > 50) html += '<li class="muted">ほか ' + (lastCandidates.length-50) + " 件（上位50件を表示）</li>";
-  if(!lastCandidates.length) html += '<li class="muted">削除候補はありませんでした。</li>';
-  html += "</ul>";
-  $("scanResult").innerHTML = html;
-
-  const updateCandTotal = () => {
-    let n = 0, s = 0;
-    document.querySelectorAll(".cand:checked").forEach(cb => { n++; s += lastCandidates[+cb.dataset.i].file.size; });
-    $("candTotal").textContent = "チェック中: " + n + "件 / 空く容量 " + fmtSize(s);
-  };
-  document.querySelectorAll(".cand").forEach(cb => cb.addEventListener("change", updateCandTotal));
-  updateCandTotal();
-  const checkedItems = () => Array.from(document.querySelectorAll(".cand:checked")).map(cb => lastCandidates[+cb.dataset.i]);
-  $("selectSafe").addEventListener("click", () => {
-    document.querySelectorAll(".cand").forEach(cb => cb.checked = true); updateCandTotal();
+  $("groups").innerHTML = html;
+  document.querySelectorAll(".sel").forEach(cb => {
+    cb.addEventListener("change", () => {
+      if(cb.checked) S.selected.add(cb.dataset.key); else S.selected.delete(cb.dataset.key);
+      updateSelInfo();
+    });
   });
-  $("copyList").addEventListener("click", async () => {
-    const text = checkedItems().map(it => it.path + " (" + fmtSize(it.file.size) + ")").join("\n");
-    if(!text){ alert("先にチェックを入れてください。"); return; }
-    try{ await navigator.clipboard.writeText(text); alert("コピーしました。"); }
-    catch(e){ alert("コピーできませんでした。テキスト保存を使ってください。"); }
+  document.querySelectorAll(".moreBtn").forEach(btn => {
+    btn.addEventListener("click", () => { S.expanded[btn.dataset.group] = true; renderGroups(); });
   });
-  $("saveList").addEventListener("click", () => {
-    const text = checkedItems().map(it => it.path + " (" + fmtSize(it.file.size) + ")").join("\n");
-    if(!text){ alert("先にチェックを入れてください。"); return; }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([text], {type:"text/plain"}));
-    a.download = "削除候補リスト.txt"; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  });
-
-  // レポート保存とダッシュボード更新
+}
+function selectedItems(){
+  return Array.from(S.selected).map(k => S.items.get(k)).filter(Boolean);
+}
+function updateSelInfo(){
+  const items = selectedItems();
+  const size = items.reduce((s,it) => s + it.file.size, 0);
+  $("selInfo").textContent = "選択中: " + items.length + "件 / 空く容量 " + fmtSize(size);
+  $("toStep3").disabled = items.length === 0;
+}
+$("searchBox").addEventListener("input", renderGroups);
+$("sortSel").addEventListener("change", renderGroups);
+$("selectSafe").addEventListener("click", () => {
+  S.analyzed.groups.safe.forEach(it => S.selected.add(it.key));
+  renderGroups(); updateSelInfo();
+});
+$("clearSel").addEventListener("click", () => {
+  S.selected.clear(); renderGroups(); updateSelInfo();
+});
+$("backStep1").addEventListener("click", () => setStep(1));
+$("toStep2").addEventListener("click", () => {
+  if(!S.analyzed) return;
+  saveReportIfNew();
+  setStep(2);
+  renderStep2();
+  $("scan").scrollIntoView({behavior:"smooth"});
+});
+function saveReportIfNew(){
+  const a = S.analyzed;
+  const sig = a.totalCount + "|" + a.totalSize;
+  if(S.reportSavedFor === sig) return;
+  S.reportSavedFor = sig;
   const reports = store.get("reports", []);
-  reports.push({t: Date.now(), count: total.count, size: total.size, freeable: freeable, danger: danger.length});
+  reports.push({t: Date.now(), count: a.totalCount, size: a.totalSize, freeable: a.freeable, danger: a.dangerCount});
   store.set("reports", reports.slice(-52));
   renderReports(); renderDashboard();
 }
 
-$("pickFolder").addEventListener("click", () => $("folderInput").click());
-$("pickFiles").addEventListener("click", () => $("filesInput").click());
-$("folderInput").addEventListener("change", e => { scan(e.target.files); e.target.value = ""; });
-$("filesInput").addEventListener("change", e => { scan(e.target.files); e.target.value = ""; });
+/* ---------- ステップ3: 削除 ---------- */
+$("toStep3").addEventListener("click", () => {
+  const items = selectedItems();
+  if(!items.length) return;
+  S.deleteTargets = items;
+  const byGroup = {safe:[], confirm:[], danger:[]};
+  items.forEach(it => byGroup[it.group || "confirm"].push(it));
+  const total = items.reduce((s,it) => s + it.file.size, 0);
+  let html = "<p>選んだ <b>" + items.length + "件</b> / 合計 <b>" + fmtSize(total) + "</b> を削除対象にします。</p><ul>";
+  ["safe","confirm","danger"].forEach(g => {
+    if(byGroup[g].length){
+      html += "<li>" + GROUP_INFO[g].title + ": " + byGroup[g].length + "件 / " +
+        fmtSize(byGroup[g].reduce((s,it)=>s+it.file.size,0)) + "</li>";
+    }
+  });
+  html += "</ul>";
+  html += '<ul class="files">' + items.slice(0,30).map(it =>
+    '<li><div><div class="fname">' + esc(it.path) + '</div><div class="fmeta">' + fmtSize(it.file.size) + "</div></div></li>"
+  ).join("") + (items.length > 30 ? '<li class="muted">ほか ' + (items.length-30) + "件</li>" : "") + "</ul>";
+  const deletable = items.filter(it => it.parentHandle);
+  if(deletable.length){
+    html += '<p class="muted">このうち ' + deletable.length + "件は、この画面から実際に削除できます（確認のうえ実行します）。" +
+      (deletable.length < items.length ? "残りは削除リストでファイルアプリから消してください。" : "") + "</p>";
+    $("doRealDelete").classList.remove("hidden");
+  } else {
+    html += '<p class="muted">この環境では画面から直接削除できないため、削除リストを作ります。リストを見ながらファイルアプリで消してください。</p>';
+    $("doRealDelete").classList.add("hidden");
+  }
+  $("confirmBody").innerHTML = html;
+  $("confirmModal").classList.add("show");
+});
+$("cancelDelete").addEventListener("click", () => $("confirmModal").classList.remove("show"));
+$("confirmModal").addEventListener("click", e => {
+  if(e.target === $("confirmModal")) $("confirmModal").classList.remove("show");
+});
+
+function deleteListText(items){
+  const total = items.reduce((s,it) => s + it.file.size, 0);
+  return "削除リスト（" + fmtDate(Date.now()) + " / " + items.length + "件 / 合計 " + fmtSize(total) + "）\n" +
+    items.map(it => it.path + " (" + fmtSize(it.file.size) + ")").join("\n");
+}
+$("doDeleteList").addEventListener("click", () => {
+  $("confirmModal").classList.remove("show");
+  renderStep3(S.deleteTargets, []);
+});
+$("doRealDelete").addEventListener("click", async () => {
+  $("confirmModal").classList.remove("show");
+  const items = S.deleteTargets;
+  const deleted = [], failed = [];
+  for(const it of items){
+    if(!it.parentHandle){ failed.push(it); continue; }
+    try{
+      if(it.parentHandle.requestPermission){
+        const perm = await it.parentHandle.requestPermission({mode:"readwrite"});
+        if(perm !== "granted"){ failed.push(it); continue; }
+      }
+      await it.parentHandle.removeEntry(it.name);
+      deleted.push(it);
+      S.items.delete(it.key); S.selected.delete(it.key);
+    }catch(e){ failed.push(it); }
+  }
+  if(deleted.length) await analyze();
+  renderStep3(items, deleted, failed);
+});
+
+function renderStep3(items, deleted, failed){
+  deleted = deleted || []; failed = failed || [];
+  const deletedKeys = new Set(deleted.map(it => it.key));
+  const total = items.reduce((s,it) => s + it.file.size, 0);
+  let html = "<h3>③ 削除</h3>";
+  if(deleted.length){
+    html += '<p>この画面から <b>' + deleted.length + "件</b> を実際に削除しました。</p>";
+  }
+  const remaining = items.filter(it => !deletedKeys.has(it.key));
+  if(remaining.length){
+    html += "<p>残り <b>" + remaining.length + "件 / " + fmtSize(remaining.reduce((s,it)=>s+it.file.size,0)) +
+      "</b> は、削除リストを見ながらファイルアプリで消してください。</p>" +
+      "<ol>" +
+      "<li>下のボタンで削除リストをコピー、またはテキスト保存する</li>" +
+      "<li>ファイルアプリ（Files）を開いて、リストのフォルダへ移動する</li>" +
+      "<li>ファイル名で探して、長押し → 削除（ゴミ箱へ）</li>" +
+      "<li>消し終わったら、下のチェックを入れて記録する</li>" +
+      "</ol>" +
+      '<div class="btnrow">' +
+      '<button id="copyDelList" class="subbtn" type="button">削除リストをコピー</button>' +
+      '<button id="saveDelList" class="subbtn" type="button">削除リストをテキスト保存</button></div>';
+  }
+  html += '<h3>消したものにチェック</h3><ul class="files" id="doneList">';
+  items.forEach((it,i) => {
+    const done = deletedKeys.has(it.key);
+    html += '<li><input type="checkbox" class="doneChk" data-i="'+i+'"' + (done ? " checked disabled" : "") + '>' +
+      '<div><div class="fname">' + esc(it.path) + '</div><div class="fmeta">' + fmtSize(it.file.size) +
+      (done ? " / 削除済み" : "") + "</div></div></li>";
+  });
+  html += "</ul>";
+  html += '<p><b id="doneInfo"></b></p>';
+  html += '<div class="btnrow">' +
+    '<button id="saveDeleteLog" type="button">削除の記録を保存する</button>' +
+    '<button id="rescanBtn" class="subbtn" type="button">再スキャンして差分を見る</button>' +
+    '<button id="backStep2" class="subbtn" type="button">②確認に戻る</button></div>';
+  html += '<p class="muted">再スキャンで同じフォルダを調べ直すと、記録の差分で「どれだけ空いたか」が分かります。</p>';
+  $("deleteDone").innerHTML = html;
+  setStep(3);
+  $("scan").scrollIntoView({behavior:"smooth"});
+
+  const updateDone = () => {
+    let n = 0, s = 0;
+    document.querySelectorAll(".doneChk:checked").forEach(cb => { n++; s += items[+cb.dataset.i].file.size; });
+    $("doneInfo").textContent = "消したもの: " + n + " / " + items.length + "件（" + fmtSize(s) + " / 合計 " + fmtSize(total) + "）";
+  };
+  document.querySelectorAll(".doneChk").forEach(cb => cb.addEventListener("change", updateDone));
+  updateDone();
+
+  const copyBtn = $("copyDelList"), saveBtn = $("saveDelList");
+  if(copyBtn) copyBtn.addEventListener("click", async () => {
+    try{ await navigator.clipboard.writeText(deleteListText(remaining)); alert("コピーしました。"); }
+    catch(e){ alert("コピーできませんでした。テキスト保存を使ってください。"); }
+  });
+  if(saveBtn) saveBtn.addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([deleteListText(remaining)], {type:"text/plain"}));
+    a.download = "削除リスト.txt"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+  $("saveDeleteLog").addEventListener("click", () => {
+    let n = 0, s = 0;
+    document.querySelectorAll(".doneChk:checked").forEach(cb => { n++; s += items[+cb.dataset.i].file.size; });
+    if(n === 0){ alert("消したものにチェックを入れてから保存してください。"); return; }
+    const logs = store.get("deleteLogs", []);
+    logs.push({t: Date.now(), count: n, size: s});
+    store.set("deleteLogs", logs.slice(-52));
+    renderDeleteLog();
+    alert("記録しました（" + n + "件 / " + fmtSize(s) + "）。");
+  });
+  $("rescanBtn").addEventListener("click", () => {
+    resetSession();
+    $("scan").scrollIntoView({behavior:"smooth"});
+  });
+  $("backStep2").addEventListener("click", () => {
+    setStep(2);
+    if(S.analyzed) renderStep2();
+  });
+}
+function renderDeleteLog(){
+  const logs = store.get("deleteLogs", []);
+  const box = $("deleteLog");
+  if(!logs.length){ box.innerHTML = ""; return; }
+  const totalCount = logs.reduce((s,l) => s + l.count, 0);
+  const totalSize = logs.reduce((s,l) => s + l.size, 0);
+  box.innerHTML = "<h3>削除の記録</h3><p>これまでに消したもの: <b>" + totalCount + "件 / " + fmtSize(totalSize) + "</b></p>" +
+    "<table><tr><th>日時</th><th>件数</th><th>空いた容量</th></tr>" +
+    logs.slice(-5).reverse().map(l =>
+      "<tr><td>"+fmtDate(l.t)+"</td><td>"+l.count+"件</td><td>"+fmtSize(l.size)+"</td></tr>").join("") +
+    "</table>";
+}
 
 /* ---------- レポート・次回予定 ---------- */
 const INTERVAL_DAYS = 7;
@@ -542,7 +1071,10 @@ renderChecklist();
 initBattery();
 renderBatteryStats();
 renderReports();
+renderDeleteLog();
 renderDashboard();
+renderGuide();
+setStep(1);
 </script>
 </body>
 </html>

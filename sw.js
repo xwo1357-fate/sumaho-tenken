@@ -1,7 +1,7 @@
 "use strict";
 /* スマホフルスキャン整理 PWA Service Worker
    更新時は CACHE_VERSION を上げてください。古いキャッシュは自動で消えます。 */
-const CACHE_VERSION = "okataduke-v1";
+const CACHE_VERSION = "okataduke-v2";
 const ASSETS = [
   "./",
   "./index.html",
