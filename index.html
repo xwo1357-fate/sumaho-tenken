@@ -109,6 +109,10 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
 .tipbox h3{margin-top:0}
 .tipbox ol{padding-left:1.4em;margin:8px 0}
 .tipbox ol li{margin:5px 0}
+.warnbox{background:var(--amberbg);border:1px solid var(--amber);border-radius:12px;padding:12px 14px;margin:12px 0}
+.warnbox p{margin:4px 0}
+.toggleline{display:flex;gap:10px;align-items:flex-start;background:var(--chip);border-radius:12px;padding:12px 14px;margin:12px 0;cursor:pointer}
+.toggleline .sub{display:block;font-size:.85rem;color:var(--muted);font-weight:400}
 </style>
 </head>
 <body>
@@ -149,6 +153,10 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
   <div id="step1">
     <p class="muted" id="scanIntro">ブラウザの仕様で、スマホ全体を自動では調べられません。フォルダを1つずつ選んで積み上げると、その範囲を全部調べます。下の順番がおすすめです。</p>
     <ul class="guide" id="guideList"></ul>
+    <p class="muted" id="guideProgress"></p>
+    <label class="toggleline"><input type="checkbox" id="autoAdvanceToggle" checked>
+      <span><b>次へ自動で進む</b><span class="sub">1つのフォルダ（またはカテゴリ）が終わったら、自動で次のフォルダの案内を表示します。ファイル選択画面そのものはブラウザの仕様で自動では開けないため、案内のボタンを1回押してください。最後のDocumentsまで終わったら、②確認への案内が出ます。</span></span>
+    </label>
     <div class="btnrow">
       <button id="fullScanBtn" class="big" type="button">フルスキャン開始</button>
     </div>
@@ -164,10 +172,11 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
       <h3>「すべて選択」が出ない時：大きいファイルだけ点検</h3>
       <p>全部選べなくても大丈夫です。容量を圧迫しているのは大きいファイルなので、上位だけ調べるだけでも効果があります。</p>
       <ol>
-        <li>下のボタンを押して、FilesアプリでDownloadなどを開く</li>
+        <li>下のボタンを押して、ファイル選択画面を開く</li>
+        <li>フォルダ自体は選べません。<b>Downloadなどのフォルダ名をタップして、中に入ってください</b>。「最近使用したファイル」のままだと、フォルダの外のファイルも混ざります</li>
         <li>右上の「⋮」→「並び替え」や表示の切り替えで、<b>サイズの大きい順</b>にする（名前は機種で少し違います）</li>
-        <li>ファイルを1つ長押しし、他の大きいファイルをタップして追加で選ぶ</li>
-        <li>上位10〜30個ほど選んで「開く」を押す</li>
+        <li>ファイルを1つ選んでから他の大きいファイルをタップして追加で選ぶ（全部選ぶなら右上の「⋮」→「すべて選択」→「選択」）</li>
+        <li>上位10〜30個ほど選んで「選択」または「開く」を押す</li>
       </ol>
       <div class="btnrow">
         <button id="largeFilesBtn" type="button">大きいファイルだけ点検する</button>
@@ -452,6 +461,7 @@ $("recordManual").addEventListener("click", () => {
 /* ============================================================
    ファイル点検: ①フルスキャン → ②確認 → ③削除
    ============================================================ */
+const GUIDE_CORE = 4; // おすすめはDownload〜Documentsの4つ。「その他」は任意
 const GUIDE = [
   {label:"Download", hint:"ダウンロードしたファイル。まずここから（文書・ダウンロードのボタンでも調べられます）"},
   {label:"DCIM", hint:"カメラの写真・動画（写真／動画のカテゴリボタンでも調べられます）"},
@@ -514,18 +524,32 @@ function setStep(n){
   $("step3").classList.toggle("hidden", n !== 3);
 }
 function nextGuideIndex(){
-  for(let i = 0; i < GUIDE.length; i++) if(!S.guideDone.has(i)) return i;
+  for(let i = 0; i < GUIDE_CORE; i++) if(!S.guideDone.has(i)) return i;
   return -1;
+}
+function guideDoneCount(){
+  let n = 0;
+  for(let i = 0; i < GUIDE_CORE; i++) if(S.guideDone.has(i)) n++;
+  return n;
+}
+function pickedExtra(picked){
+  if(!picked.length) return "";
+  const added = picked.reduce((s,f)=>s+f.count,0);
+  const addedSize = picked.reduce((s,f)=>s+f.size,0);
+  const dup = picked.reduce((s,f)=>s+(f.dupCount||0),0);
+  if(added === 0 && dup > 0)
+    return "（新しいファイルなし。選んだ" + dup + "件は調べ済みと重複していました）";
+  return "（新たに" + added + "件 / " + fmtSize(addedSize) + " 調べました" +
+    (dup > 0 ? "。調べ済みと重複した" + dup + "件は二重に数えていません" : "") + "）";
 }
 function renderGuide(){
   const next = nextGuideIndex();
   $("guideList").innerHTML = GUIDE.map((g, i) => {
     const done = S.guideDone.has(i);
     const cls = done ? "done" : (i === next ? "next" : "");
-    const mark = done ? "✓" : (i + 1);
+    const mark = done ? "✓" : (i < GUIDE_CORE ? (i + 1) : "＋");
     const picked = S.folders.filter(f => f.guideIndex === i);
-    const extra = picked.length
-      ? "（" + picked.reduce((s,f)=>s+f.count,0) + "件 / " + fmtSize(picked.reduce((s,f)=>s+f.size,0)) + " 調べました）" : "";
+    const extra = pickedExtra(picked);
     return '<li class="'+cls+'"><span class="mark">'+mark+'</span><div><b>'+esc(g.label)+'</b>'+esc(extra)+
       '<br><span class="muted">'+esc(g.hint)+'</span></div></li>';
   }).join("");
@@ -534,8 +558,15 @@ function renderGuide(){
     btn.textContent = (S.items.size ? "続けてスキャン（" : "フルスキャン開始（") + GUIDE[next].label + (CAN_FOLDER_PICK ? "を選ぶ）" : "の中身を選ぶ）");
     btn.disabled = false;
   } else {
-    btn.textContent = "おすすめの範囲は全部調べました";
-    btn.disabled = true;
+    btn.textContent = "おすすめ4フォルダは全部調べました（②確認へ）";
+    btn.disabled = false;
+  }
+  const prog = $("guideProgress");
+  if(prog){
+    prog.textContent = next >= 0
+      ? "進み具合: おすすめ" + GUIDE_CORE + "フォルダ中 " + guideDoneCount() + "つ終わり。次は " +
+        GUIDE[next].label + "（" + (next + 1) + " / " + GUIDE_CORE + "）です。"
+      : "進み具合: おすすめ" + GUIDE_CORE + "フォルダは全部終わりました。②確認へ進めます（「その他」やカテゴリ別で追加もできます）。";
   }
   $("step1Actions").classList.toggle("hidden", S.items.size === 0);
   // カテゴリ別ボタンの済み表示（件数と容量も添える）
@@ -546,7 +577,7 @@ function renderGuide(){
     const done = S.categoryDone.has(key);
     el.innerHTML = (done ? "✓ " : "") + esc(c.title) +
       '<span class="sub">' + (picked.length
-        ? picked.reduce((s,f)=>s+f.count,0) + "件 / " + fmtSize(picked.reduce((s,f)=>s+f.size,0)) + " 調べました"
+        ? esc(pickedExtra(picked).replace(/^（|）$/g, ""))
         : esc(c.sub)) + "</span>";
   });
 }
@@ -557,19 +588,38 @@ function setProgress(done, total, label){
 }
 function hideProgress(){ $("scanProgress").classList.add("hidden"); }
 
+/* 同じファイルの判定: ファイル名＋サイズ＋更新日時。
+   フォルダが違っても（パスが取れなくても）同じものは二重に数えません。
+   「最近使用したファイル」で全て選択した同じファイル群を、別のフォルダ分として
+   記録してしまう事故を防ぐためです。 */
+function fileIdentity(e){
+  const base = String(e.file.name || String(e.path || "").split("/").pop() || "");
+  const name = base.normalize ? base.normalize("NFC") : base;
+  return name + "|" + e.file.size + "|" + (e.file.lastModified || 0);
+}
 function addEntries(entries, label, guideIndex, category){
-  let added = 0, size = 0;
+  let added = 0, addedSize = 0, dupCount = 0, dupSize = 0;
   entries.forEach(e => {
-    const key = e.path + "|" + e.file.size + "|" + e.file.lastModified;
+    const key = fileIdentity(e);
     if(!S.items.has(key)){
       S.items.set(key, {key:key, file:e.file, path:e.path, name:e.file.name, parentHandle:e.parentHandle || null});
-      added++; size += e.file.size;
+      added++; addedSize += e.file.size;
+    } else {
+      dupCount++; dupSize += e.file.size;
     }
   });
-  S.folders.push({label:label, guideIndex:guideIndex, category:category || null, count:entries.length, size:entries.reduce((s,e)=>s+e.file.size,0)});
-  if(guideIndex != null && guideIndex >= 0) S.guideDone.add(guideIndex);
+  /* フォルダ別・カテゴリ別の件数/容量は「新たに加わった分」だけを表示します */
+  S.folders.push({label:label, guideIndex:guideIndex, category:category || null,
+    count:added, size:addedSize,
+    selectedCount:entries.length, selectedSize:entries.reduce((s,e)=>s+e.file.size,0),
+    dupCount:dupCount, dupSize:dupSize});
+  /* 選んだものが全部調べ済みと重複していたら、そのフォルダを調べたことには
+     しません（別の場所を選んでしまった可能性が高いため）。選び直しを案内します。 */
+  const guideBlocked = guideIndex != null && guideIndex >= 0 && added === 0 && dupCount > 0;
+  if(guideIndex != null && guideIndex >= 0 && !guideBlocked) S.guideDone.add(guideIndex);
   if(category) S.categoryDone.add(category);
-  return added;
+  return {added:added, addedSize:addedSize, dupCount:dupCount, dupSize:dupSize,
+    selectedCount:entries.length, guideBlocked:guideBlocked};
 }
 
 async function magicMismatch(file){
@@ -802,23 +852,121 @@ async function afterAdd(label, guideIndex, entries, category){
       : "ファイルが選ばれませんでした。フォルダを選んで「使用」や「許可」を押してください。");
     return;
   }
-  const added = addEntries(entries, label, guideIndex, category);
+  const stats = addEntries(entries, label, guideIndex, category);
   setProgress(0, entries.length, "スキャン中");
   await yieldUI();
   await analyze();
   renderScanSummary();
-  if(added === 0){
-    $("scanSummary").innerHTML += '<p class="muted">※選んだ範囲は既に調べ済みでした（新しいファイルは増えていません）。</p>';
+  let note = "<p>今回（" + esc(label) + "）: 新しく <b>" + stats.added + "件 / " + fmtSize(stats.addedSize) + "</b> を調べました。";
+  if(stats.dupCount > 0)
+    note += "選んだうち <b>" + stats.dupCount + "件</b> は調べ済みのファイルと重複していたので、二重には数えていません。";
+  note += "</p>";
+  const dupRatio = stats.selectedCount ? stats.dupCount / stats.selectedCount : 0;
+  if(dupRatio >= 0.5){
+    note += '<div class="warnbox"><p><b>前回と同じファイルが多く含まれています</b>（選んだ' +
+      stats.selectedCount + "件中" + stats.dupCount + "件が調べ済みと重複）。</p>" +
+      "<p>ファイル選択画面で「最近使用したファイル」のまま「すべて選択」すると、フォルダの外のファイルも混ざり、前と同じファイル群を選んでしまうことがあります。" +
+      "調べたい<b>フォルダ名をタップして中に入ってから</b>、ファイルを1つ選んで右上の「⋮」→「すべて選択」→「選択」の順で選んでください。</p>";
+    if(stats.guideBlocked){
+      pendingDuplicateGuide = guideIndex;
+      note += "<p>このため、" + esc(GUIDE[guideIndex].label) + "はまだ「調べ終わり」にしていません。</p>" +
+        '<div class="btnrow"><button id="retryGuideBtn" type="button">' + esc(GUIDE[guideIndex].label) + "を選び直す</button>" +
+        '<button id="markGuideDoneBtn" class="subbtn" type="button">調べ済みとして次へ進む</button></div>';
+    }
+    note += "</div>";
+  } else {
+    pendingDuplicateGuide = null;
   }
+  $("scanSummary").innerHTML += note;
+  if(stats.guideBlocked){
+    const retry = $("retryGuideBtn"), mark = $("markGuideDoneBtn");
+    if(retry) retry.addEventListener("click", () => {
+      const gi = pendingDuplicateGuide; pendingDuplicateGuide = null;
+      if(gi != null) pickFolderFor(gi);
+    });
+    if(mark) mark.addEventListener("click", () => {
+      const gi = pendingDuplicateGuide; pendingDuplicateGuide = null;
+      if(gi != null) S.guideDone.add(gi);
+      renderGuide();
+      $("scanSummary").innerHTML += '<p class="muted">' + esc(GUIDE[gi].label) + "は調べ済みとして次へ進みます。</p>";
+      maybeAutoAdvance(true);
+    });
+  }
+  $("scan").scrollIntoView({behavior:"smooth"});
+  /* フォルダ／カテゴリの順番スキャンでは、終わったら自動で次へ進む */
+  if((guideIndex != null || category) && !stats.guideBlocked) maybeAutoAdvance(false, dupRatio >= 0.5 ? 3000 : 900); // 重複警告が出た時は読めるよう長めに待つ
+}
+
+/* 「次へ自動で進む」設定（既定ON、端末に保存） */
+function autoAdvanceOn(){
+  const el = $("autoAdvanceToggle");
+  return el ? el.checked : true;
+}
+let autoAdvanceTimer = null;
+function maybeAutoAdvance(fromMarkDone, delayMs){
+  if(!autoAdvanceOn()){
+    const next = nextGuideIndex();
+    if(next >= 0)
+      $("scanSummary").innerHTML += '<p class="muted">次は ' + esc(GUIDE[next].label) +
+        "（" + (next + 1) + " / " + GUIDE_CORE + "）です。上のボタンから続けてください。</p>";
+    return;
+  }
+  /* 結果を一瞬見せてから、次の案内を自動で表示する。
+     ファイル選択画面そのものはブラウザの仕様で、ユーザーがボタンを押した
+     時だけ開けるため、自動オープンはせず案内表示までを自動化します。 */
+  if(autoAdvanceTimer) clearTimeout(autoAdvanceTimer);
+  autoAdvanceTimer = setTimeout(() => {
+    autoAdvanceTimer = null;
+    if($("pickGuideModal").classList.contains("show")) return;
+    const next = nextGuideIndex();
+    if(next >= 0){
+      if(CAN_FOLDER_PICK) showPickGuide(next, "folderPick", "folderInput", null, {auto:true});
+      else showPickGuide(next, "folder", "filesInput", null, {auto:true});
+    } else {
+      showCompleteGuide();
+    }
+  }, fromMarkDone ? 300 : (delayMs || 900));
+}
+let pendingComplete = false;
+function showCompleteGuide(){
+  pendingComplete = true;
+  pendingGuideIndex = null; pendingCategory = null; pendingInputId = null;
+  $("pickGuideTitle").textContent = "おすすめ" + GUIDE_CORE + "フォルダ、全部終わりました";
+  $("pickGuideIntro").innerHTML = "Download → DCIM → Pictures → Documents の順番スキャンが終わりました。次は②確認で、消す候補を自分で選んでください。まだ何も消えていません。";
+  $("pickGuideSteps").innerHTML = "<li>②確認で、安全に消せる候補・確認してから消す候補・危険の疑いを見ます</li>" +
+    "<li>消したいものにチェックを入れて、③削除へ進みます</li>" +
+    "<li>「その他」フォルダやカテゴリ別で追加で調べることもできます</li>";
+  $("pickGuideNote").textContent = "追加で調べたい場合は「追加で調べる」を押してください。";
+  $("openPickerBtn").textContent = "②確認へ進む";
+  $("cancelPickBtn").textContent = "追加で調べる";
+  $("pickGuideModal").classList.add("show");
+}
+function goStep2(){
+  if(!S.analyzed) return;
+  saveReportIfNew();
+  setStep(2);
+  renderStep2();
   $("scan").scrollIntoView({behavior:"smooth"});
 }
 
 let pendingGuideIndex = null;
+let pendingDuplicateGuide = null; // 全て重複で調べ終わりにしなかったフォルダ
 let pendingCategory = null;   // カテゴリ別スキャンのキー（photo/video/audio/docs）
 let pendingInputId = null;    // ガイド確認後に開くinputのid
 /* 手順ガイドの内容。kind: folder / photo / video / audio / docs / large / files */
 function pickGuideContent(kind, guideIndex){
   const folderLabel = guideIndex != null ? GUIDE[guideIndex].label : "調べたい";
+  if(kind === "folderPick"){
+    return {
+      title: "フォルダの選び方",
+      intro: folderLabel + "フォルダを選んで、中身を全部調べます。",
+      steps: [
+        "下のボタンを押すと、フォルダ選択画面が開きます",
+        "<b>" + folderLabel + "</b>フォルダを選んで「使用」や「許可」を押すと、スキャンが始まります"
+      ],
+      note: "選ぶだけでは何も消えません。"
+    };
+  }
   if(kind === "photo" || kind === "video"){
     const what = kind === "photo" ? "写真" : "動画";
     return {
@@ -826,7 +974,7 @@ function pickGuideContent(kind, guideIndex){
       intro: what + "専用の選択画面が開きます。フォルダを開くより、まとめて選びやすい画面です。",
       steps: [
         "下のボタンを押すと、" + what + "の選択画面が開きます",
-        "「すべて選択」や全選択のチェックがあれば、それを押します",
+        what + "を1つ選んでから右上の「⋮」を開き、<b>「すべて選択」</b>があればそれを押して、右上の「選択」を押します",
         "無い場合は、1つ<b>長押し</b>したまま指を滑らせると、範囲をまとめて選べることがあります",
         "長押しの後は、他の" + what + "をタップして追加で選べます",
         "右上の「完了」「開く」「追加」などを押すと、スキャンが始まります"
@@ -840,7 +988,7 @@ function pickGuideContent(kind, guideIndex){
       intro: "音声ファイルの選択画面が開きます。",
       steps: [
         "下のボタンを押すと、音声ファイルの選択画面が開きます",
-        "「すべて選択」があればそれを押します",
+        "ファイルを1つ選んでから右上の「⋮」を開き、<b>「すべて選択」</b>があればそれを押して、右上の「選択」を押します",
         "無い場合は、1つ<b>長押し</b>してから、他のファイルをタップして追加で選びます",
         "右上の「開く」または「選択」を押すと、スキャンが始まります"
       ],
@@ -853,10 +1001,10 @@ function pickGuideContent(kind, guideIndex){
       intro: "「すべて選択」が無い端末でも、容量を圧迫する大きいファイルだけなら選び切れます。",
       steps: [
         "下のボタンを押すと、ファイル選択画面（Filesアプリ）が開きます",
-        "Downloadなど、調べたいフォルダを開きます",
+        "フォルダ自体は選べません。Downloadなど、調べたい<b>フォルダ名をタップして中に入ります</b>。「最近使用したファイル」のままだと、フォルダの外のファイルも混ざります",
         "右上の「⋮」→「並び替え」や表示の切り替えで、<b>サイズの大きい順</b>にします（名前は機種で少し違います）",
-        "ファイルを1つ<b>長押し</b>し、他の大きいファイルをタップして追加で選びます",
-        "上位10〜30個ほど選んで「開く」を押すと、スキャンが始まります"
+        "ファイルを1つ選んでから、他の大きいファイルをタップして追加で選びます",
+        "上位10〜30個ほど選んで「選択」または「開く」を押すと、スキャンが始まります"
       ],
       note: "容量を圧迫しているのは大きいファイルなので、上位だけ調べるだけでも十分効果があります。選ぶだけでは何も消えません。"
     };
@@ -864,24 +1012,32 @@ function pickGuideContent(kind, guideIndex){
   // folder / docs / files: Filesアプリ方式
   return {
     title: "ファイルの選び方",
-    intro: "Androidではフォルダ自体を選べないため、" + folderLabel + "フォルダの中身を選んで調べます。",
+    intro: "フォルダ自体は選べません（Webアプリの仕様です）。" + folderLabel + "フォルダを開いて、中身を全部選んで調べます。",
     steps: [
       "下のボタンを押すと、ファイル選択画面（Filesアプリ）が開きます",
-      "<b>" + folderLabel + "</b>フォルダを開きます（左上のメニューや「ダウンロード」から探せます）",
-      "ファイルを1つ<b>長押し</b>して選択状態にします。その後、他のファイルをタップすると追加で選べます",
-      "右上の「⋮」に<b>「すべて選択」</b>があればそれを押します。無い場合は、サイズの大きい順に並び替えて上位だけ選ぶ方法でも効果があります",
-      "右上の「開く」または「選択」を押すと、スキャンが始まります"
+      "<b>" + folderLabel + "</b>というフォルダ名をタップして、中に入ります（左上のメニューや「ダウンロード」から探せます）。「最近使用したファイル」のままだと、フォルダの外のファイルも混ざって前と同じファイル群を選んでしまうので注意してください",
+      "ファイルを1つ選んでから、右上の「⋮」→<b>「すべて選択」</b>→右上の<b>「選択」</b>の順に押します",
+      "「すべて選択」が無い場合は、ファイルを1つ選んでから他のファイルをタップして追加で選び、サイズの大きい順に並び替えて上位だけ選ぶ方法でも効果があります",
+      "「選択」または「開く」を押すと、スキャンが始まります。終わったら自動で次のフォルダの案内が出ます"
     ],
     note: "カメラが開いたり写真だけの画面になったら、戻って「ファイル」や「Files」を選んでください。全部選べなくても大丈夫です。選ぶだけでは何も消えません。"
   };
 }
-function showPickGuide(guideIndex, kind, inputId, category){
+function showPickGuide(guideIndex, kind, inputId, category, opts){
   pendingGuideIndex = guideIndex;
   pendingCategory = category || null;
   pendingInputId = inputId || "filesInput";
+  pendingComplete = false;
   const c = pickGuideContent(kind || "folder", guideIndex);
-  $("pickGuideTitle").textContent = c.title;
-  $("pickGuideIntro").innerHTML = c.intro;
+  if(opts && opts.auto && guideIndex != null && guideIndex < GUIDE_CORE){
+    $("pickGuideTitle").textContent = "次は " + GUIDE[guideIndex].label + " フォルダです（" + (guideIndex + 1) + " / " + GUIDE_CORE + "）";
+    $("pickGuideIntro").innerHTML = "前の範囲のスキャンが終わりました。順番に進みます。" + c.intro;
+  } else {
+    $("pickGuideTitle").textContent = c.title;
+    $("pickGuideIntro").innerHTML = c.intro;
+  }
+  $("openPickerBtn").textContent = "分かった、ファイル選択を開く";
+  $("cancelPickBtn").textContent = "やめる";
   $("pickGuideSteps").innerHTML = c.steps.map(s => "<li>" + s + "</li>").join("");
   $("pickGuideNote").textContent = c.note;
   $("pickGuideModal").classList.add("show");
@@ -908,6 +1064,7 @@ function pickCategory(key){
 }
 $("openPickerBtn").addEventListener("click", () => {
   $("pickGuideModal").classList.remove("show");
+  if(pendingComplete){ pendingComplete = false; goStep2(); return; }
   $(pendingInputId || "filesInput").click();
 });
 $("cancelPickBtn").addEventListener("click", () => {
@@ -915,10 +1072,12 @@ $("cancelPickBtn").addEventListener("click", () => {
   pendingGuideIndex = null;
   pendingCategory = null;
   pendingInputId = null;
+  pendingComplete = false;
 });
 $("fullScanBtn").addEventListener("click", () => {
   const next = nextGuideIndex();
   if(next >= 0) pickFolderFor(next);
+  else goStep2();
 });
 $("pickOtherFolder").addEventListener("click", () => pickFolderFor(null));
 $("pickFiles").addEventListener("click", () => {
@@ -929,7 +1088,7 @@ Object.entries(CATEGORY_SCANS).forEach(([key, c]) => {
   $(c.btn).addEventListener("click", () => pickCategory(key));
 });
 $("largeFilesBtn").addEventListener("click", () => {
-  if(IS_ANDROID) showPickGuide(0, "large", "filesInput", null);
+  if(IS_ANDROID) showPickGuide(null, "large", "filesInput", null);
   else { pendingGuideIndex = null; pendingCategory = null; $("filesInput").click(); }
 });
 $("folderInput").addEventListener("change", async e => {
@@ -963,9 +1122,10 @@ Object.entries(CATEGORY_SCANS).forEach(([key, c]) => {
 /* 環境に合わせた案内文 */
 if(!CAN_FOLDER_PICK){
   $("scanIntro").innerHTML = "ブラウザの仕様で、スマホ全体を自動では調べられません。" +
-    "Androidではフォルダ自体を選べないため、<b>写真・動画などのカテゴリ別ボタン</b>か、" +
-    "<b>フォルダを開いて中身を選ぶ</b>方式で積み上げて調べます。" +
-    "「すべて選択」が無い端末でも、大きいファイルの上位だけ選ぶ方法で効果があります。ボタンを押すと選び方の手順が出ます。";
+    "フォルダ自体も選べないため、下の順番（Download → DCIM → Pictures → Documents）で" +
+    "<b>フォルダ名をタップして中に入り、ファイルを1つ選んでから右上の「⋮」→「すべて選択」→「選択」</b>と選んで積み上げます。" +
+    "1つ終わると自動で次のフォルダの案内が出ます。「最近使用したファイル」のまま選ぶとフォルダ外も混ざるので注意してください。" +
+    "写真・動画などのカテゴリ別ボタンでも調べられます。";
   $("pickFsa").classList.add("hidden");
 }
 
@@ -1004,6 +1164,8 @@ function resetSession(){
   S.items.clear(); S.folders = []; S.guideDone.clear(); S.categoryDone.clear();
   S.analyzed = null; S.selected.clear(); S.expanded = {};
   S.reportSavedFor = ""; S.deleteTargets = [];
+  pendingDuplicateGuide = null; pendingComplete = false;
+  if(autoAdvanceTimer){ clearTimeout(autoAdvanceTimer); autoAdvanceTimer = null; }
   S.thumbUrls.forEach(u => URL.revokeObjectURL(u)); S.thumbUrls = [];
   $("scanSummary").innerHTML = "";
   $("groups").innerHTML = "";
@@ -1031,7 +1193,7 @@ function renderStep2(){
   if(!a) return;
   // 種類別容量
   let html = "<h3>スキャン結果</h3><p>調べたファイル: <b>" + a.totalCount + "件</b> / 合計 <b>" + fmtSize(a.totalSize) + "</b>" +
-    "（" + S.folders.map(f => esc(f.label)).join("、") + "）</p>";
+    "（" + Array.from(new Set(S.folders.map(f => f.label))).map(esc).join("、") + "）</p>";
   const maxCat = Math.max(1, ...Object.values(a.cats).map(c => c.size));
   Object.entries(a.cats).sort((x,y) => y[1].size - x[1].size).forEach(([label,c]) => {
     html += '<div class="catrow"><span>'+label+'（'+c.count+'件）</span><span>'+fmtSize(c.size)+'</span></div>' +
@@ -1112,13 +1274,7 @@ $("clearSel").addEventListener("click", () => {
   S.selected.clear(); renderGroups(); updateSelInfo();
 });
 $("backStep1").addEventListener("click", () => setStep(1));
-$("toStep2").addEventListener("click", () => {
-  if(!S.analyzed) return;
-  saveReportIfNew();
-  setStep(2);
-  renderStep2();
-  $("scan").scrollIntoView({behavior:"smooth"});
-});
+$("toStep2").addEventListener("click", goStep2);
 function saveReportIfNew(){
   const a = S.analyzed;
   const sig = a.totalCount + "|" + a.totalSize;
@@ -1425,6 +1581,13 @@ async function takeSharedFiles(){
 }
 
 /* ---------- 初期化 ---------- */
+(function(){
+  const el = $("autoAdvanceToggle");
+  if(el){
+    el.checked = store.get("autoAdvance", true) !== false;
+    el.addEventListener("change", () => store.set("autoAdvance", el.checked));
+  }
+})();
 renderChecklist();
 initBattery();
 renderBatteryStats();
