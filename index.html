@@ -207,7 +207,9 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
     <div id="scanProgress" class="hidden">
       <p class="muted" id="scanProgressText">スキャン中…</p>
       <progress id="scanBar" max="100" value="0"></progress>
+      <div class="btnrow"><button id="cancelDeepBtn" class="subbtn" type="button">深い解析をやめる（集計結果はそのまま使えます）</button></div>
     </div>
+    <div id="scanError"></div>
     <div id="scanSummary"></div>
     <div class="btnrow hidden" id="step1Actions">
       <button id="toStep2" type="button">ここまでで結果を見る（②確認へ）</button>
@@ -706,7 +708,9 @@ async function sha256(file){
 }
 /* 似た写真: dHash（見た目の指紋）。9x8に縮小して隣との明暗を比べる */
 async function dHash(file){
-  const bmp = await createImageBitmap(file);
+  let bmp;
+  try{ bmp = await createImageBitmap(file, {resizeWidth:96, resizeHeight:96, resizeQuality:"low"}); }
+  catch(e){ bmp = await createImageBitmap(file); }
   const canvas = document.createElement("canvas");
   canvas.width = 9; canvas.height = 8;
   const ctx = canvas.getContext("2d", {willReadFrequently:true});
@@ -732,7 +736,17 @@ function hamming(a, b){
   return d;
 }
 
-async function analyze(){
+/* 解析は2段階:
+   ①集計（ファイル名・サイズ・日時だけ）= 即時表示し、自動進行もここで進める
+   ②深い解析（中身の形式・重複ハッシュ・似た写真）= 進捗付きで裏で進め、
+     終わったら結果を更新する。数百件・数GBでも①は一瞬で返るため、
+     「選択したのに反映されない」状態にならない。
+   深い解析の結果はファイルごとに覚えておき、次回は新しい分だけ調べる。 */
+const DEEP_LIMITS = {magic:200, hashFiles:80, hashMaxSize:30*1024*1024,
+  hashTotalBytes:400*1024*1024, dhash:120};
+let deepJobSeq = 0;
+let deepJob = null; // {id, cancelled}
+function quickAnalyze(){
   const entries = Array.from(S.items.values());
   const now = Date.now(), DAY = 86400000;
   const cats = {};
@@ -751,66 +765,17 @@ async function analyze(){
     else if(now - it.file.lastModified > 180*DAY) it.confirmReasons.push("古いファイル（180日以上前）");
     if(DOUBLE_RE.test(it.name)) it.dangerReasons.push("二重拡張子です（文書に見せかけた実行ファイルの可能性）");
     else if(EXEC_RE.test(it.name) && !/\.apk$/i.test(it.name)) it.dangerReasons.push("実行形式のファイルです。心当たりがなければ開かないでください");
+    // 深い解析の済み結果（前回分）を反映
+    if(it.magicBad) it.dangerReasons.push("拡張子と中身の形式が一致しません");
+    if(it.dupExtra) it.safeReasons.push("重複ファイルの余分（中身が完全一致。1つ残して消せます）");
+    if(it.similar && !it.dupExtra) it.confirmReasons.push("似た写真（見た目が近い写真が他にあります）");
   });
-
-  // 中身の形式チェック（上限300件）
-  const magicTargets = entries.filter(it => /\.(jpe?g|png|gif|pdf|zip|apk)$/i.test(it.name)).slice(0,300);
-  for(let i = 0; i < magicTargets.length; i++){
-    if(await magicMismatch(magicTargets[i].file)){
-      magicTargets[i].dangerReasons.push("拡張子と中身の形式が一致しません");
-    }
-    if(i % 20 === 0){ setProgress(i, magicTargets.length, "中身の形式を確認中"); await yieldUI(); }
-  }
-
-  // 重複: 同サイズ候補をSHA-256で確定（各50MB以下、上限200件）
-  const bySize = {};
-  entries.forEach(it => {
-    if(it.file.size > 0 && it.file.size <= 50*1024*1024){
-      (bySize[it.file.size] = bySize[it.file.size] || []).push(it);
-    }
-  });
-  const dupCandidates = Object.values(bySize).filter(g => g.length > 1).flat().slice(0,200);
-  const byHash = {};
-  for(let i = 0; i < dupCandidates.length; i++){
-    try{
-      const h = await sha256(dupCandidates[i].file);
-      (byHash[h] = byHash[h] || []).push(dupCandidates[i]);
-    }catch(e){}
-    if(i % 5 === 0){ setProgress(i, dupCandidates.length, "重複を確認中（中身の指紋）"); await yieldUI(); }
-  }
-  Object.values(byHash).filter(g => g.length > 1).forEach(g => {
-    g.slice(1).forEach(it => it.safeReasons.push("重複ファイルの余分（中身が完全一致。1つ残して消せます）"));
-  });
-
-  // 似た写真: dHash（画像のみ、上限300枚）
-  const images = entries.filter(it => IMG_RE.test(it.name) && it.file.size > 0).slice(0,300);
-  const hashed = [];
-  for(let i = 0; i < images.length; i++){
-    try{ hashed.push({it:images[i], hash:await dHash(images[i].file)}); }catch(e){}
-    if(i % 10 === 0){ setProgress(i, images.length, "似た写真を確認中"); await yieldUI(); }
-  }
-  const parent = hashed.map((_, i) => i);
-  const find = x => parent[x] === x ? x : (parent[x] = find(parent[x]));
-  for(let i = 0; i < hashed.length; i++){
-    for(let j = i+1; j < hashed.length; j++){
-      if(hamming(hashed[i].hash, hashed[j].hash) <= 6){
-        const a = find(i), b = find(j);
-        if(a !== b) parent[a] = b;
-      }
-    }
-    if(i % 40 === 0) await yieldUI();
-  }
-  const simGroups = {};
-  hashed.forEach((h, i) => { const r = find(i); (simGroups[r] = simGroups[r] || []).push(h.it); });
-  Object.values(simGroups).filter(g => g.length > 1).forEach(g => {
-    // 完全一致の重複として既に安全候補になっているものは二重に数えない
-    g.slice(1).forEach(it => {
-      if(!it.safeReasons.some(r => r.indexOf("重複") === 0)){
-        it.confirmReasons.push("似た写真（見た目が近い写真が他にあります）");
-      }
-    });
-  });
-
+  S.catsCache = cats; S.totalSizeCache = totalSize;
+  finalizeGroups(entries);
+  return S.analyzed;
+}
+function finalizeGroups(entries){
+  entries = entries || Array.from(S.items.values());
   const groups = {safe:[], confirm:[], danger:[]};
   entries.forEach(it => {
     if(it.dangerReasons.length){ it.group = "danger"; groups.danger.push(it); }
@@ -818,17 +783,158 @@ async function analyze(){
     else if(it.confirmReasons.length){ it.group = "confirm"; groups.confirm.push(it); }
     else it.group = null;
   });
-  const freeable = groups.safe.reduce((s,it) => s + it.file.size, 0);
   S.analyzed = {
-    cats:cats, totalCount:entries.length, totalSize:totalSize,
-    groups:groups, freeable:freeable, dangerCount:groups.danger.length
+    cats:S.catsCache || {}, totalCount:entries.length, totalSize:S.totalSizeCache || 0,
+    groups:groups,
+    freeable:groups.safe.reduce((s,it) => s + it.file.size, 0),
+    dangerCount:groups.danger.length,
+    deep:S.deepInfo || null
   };
-  // 存在しなくなった選択を掃除
   S.selected.forEach(k => { if(!S.items.has(k)) S.selected.delete(k); });
-  hideProgress();
-  return S.analyzed;
+}
+function cancelDeep(){
+  if(deepJob) deepJob.cancelled = true;
+}
+async function deepAnalyze(){
+  cancelDeep();
+  const job = {id:++deepJobSeq, cancelled:false};
+  deepJob = job;
+  const alive = () => !job.cancelled && deepJob === job;
+  const entries = Array.from(S.items.values());
+  const info = {state:"running", magicSkipped:0, hashSkipped:0, dhashSkipped:0, errors:0};
+  S.deepInfo = info;
+  let lastYield = performance.now();
+  const tick = async (done, total, label) => {
+    setProgress(done, total, label);
+    if(performance.now() - lastYield > 30){ lastYield = performance.now(); await yieldUI(); }
+  };
+  try{
+    // 中身の形式チェック（先頭4バイトだけ読むので軽い）
+    const magicTargets = entries.filter(it =>
+      /\.(jpe?g|png|gif|pdf|zip|apk)$/i.test(it.name) && it.magicBad === undefined);
+    info.magicSkipped = Math.max(0, magicTargets.length - DEEP_LIMITS.magic);
+    const magicRun = magicTargets.slice(0, DEEP_LIMITS.magic);
+    for(let i = 0; i < magicRun.length; i++){
+      if(!alive()) break;
+      try{ magicRun[i].magicBad = await magicMismatch(magicRun[i].file); }
+      catch(e){ info.errors++; magicRun[i].magicBad = false; }
+      await tick(i+1, magicRun.length, "中身の形式を確認中");
+    }
+    // 重複: 同サイズ候補をSHA-256で確定。件数・1件の大きさ・合計読み取り量に
+    // 上限を付け、超えた分は「未解析」として正直に表示する。
+    if(alive()){
+      const bySize = {};
+      entries.forEach(it => {
+        if(it.file.size > 0 && it.file.size <= DEEP_LIMITS.hashMaxSize)
+          (bySize[it.file.size] = bySize[it.file.size] || []).push(it);
+      });
+      let candidates = Object.values(bySize).filter(g => g.length > 1).flat()
+        .filter(it => it.hash === undefined)
+        .sort((a,b) => a.file.size - b.file.size); // 小さいものから（早く終わる）
+      let budget = DEEP_LIMITS.hashTotalBytes;
+      const run = [];
+      for(const it of candidates){
+        if(run.length >= DEEP_LIMITS.hashFiles || it.file.size > budget){ info.hashSkipped++; continue; }
+        budget -= it.file.size; run.push(it);
+      }
+      // 上限で調べられなかった同サイズ候補（30MB超も含む）を数える
+      const bigGroups = {};
+      entries.forEach(it => {
+        if(it.file.size > DEEP_LIMITS.hashMaxSize)
+          (bigGroups[it.file.size] = bigGroups[it.file.size] || []).push(it);
+      });
+      Object.values(bigGroups).filter(g => g.length > 1)
+        .forEach(g => { info.hashSkipped += g.length; });
+      for(let i = 0; i < run.length; i++){
+        if(!alive()) break;
+        try{ run[i].hash = await sha256(run[i].file); }
+        catch(e){ info.errors++; run[i].hash = null; }
+        await tick(i+1, run.length, "重複を確認中（中身の指紋）");
+      }
+      if(alive()){
+        const byHash = {};
+        entries.forEach(it => { if(it.hash) (byHash[it.hash] = byHash[it.hash] || []).push(it); });
+        entries.forEach(it => { it.dupExtra = false; });
+        Object.values(byHash).filter(g => g.length > 1)
+          .forEach(g => g.slice(1).forEach(it => { it.dupExtra = true; }));
+      }
+    }
+    // 似た写真: dHash（縮小して読む）
+    if(alive()){
+      const images = entries.filter(it => IMG_RE.test(it.name) && it.file.size > 0 && it.dhash === undefined);
+      info.dhashSkipped = Math.max(0, images.length - DEEP_LIMITS.dhash);
+      const run = images.slice(0, DEEP_LIMITS.dhash);
+      for(let i = 0; i < run.length; i++){
+        if(!alive()) break;
+        try{ run[i].dhash = await dHash(run[i].file); }
+        catch(e){ info.errors++; run[i].dhash = null; }
+        await tick(i+1, run.length, "似た写真を確認中");
+      }
+      if(alive()){
+        const hashed = entries.filter(it => it.dhash);
+        const parent = hashed.map((_, i) => i);
+        const find = x => parent[x] === x ? x : (parent[x] = find(parent[x]));
+        for(let i = 0; i < hashed.length; i++){
+          for(let j = i+1; j < hashed.length; j++){
+            if(hamming(hashed[i].dhash, hashed[j].dhash) <= 6){
+              const a = find(i), b = find(j);
+              if(a !== b) parent[a] = b;
+            }
+          }
+          if(i % 40 === 0) await yieldUI();
+        }
+        const simGroups = {};
+        hashed.forEach((it, i) => { const r = find(i); (simGroups[r] = simGroups[r] || []).push(it); });
+        entries.forEach(it => { it.similar = false; });
+        Object.values(simGroups).filter(g => g.length > 1)
+          .forEach(g => g.slice(1).forEach(it => { it.similar = true; }));
+      }
+    }
+    info.state = alive() ? "done" : "cancelled";
+  }catch(e){
+    info.state = "error"; info.error = String(e && e.message || e);
+  }
+  if(deepJob === job){
+    deepJob = null;
+    hideProgress();
+    quickAnalyze();
+    renderScanSummary();
+    if(!$("step2").classList.contains("hidden")) renderStep2();
+    if(info.state === "error")
+      showScanError("深い解析でエラーが起きました（" + info.error + "）。集計結果はそのまま使えます。もう一度スキャンすると続きから調べます。");
+  }
+  return info;
+}
+/* 旧来の呼び出し互換: 集計を即時返し、深い解析は裏で進める */
+async function analyze(){
+  const a = quickAnalyze();
+  deepAnalyze();
+  return a;
+}
+function showScanError(message){
+  $("scanError").innerHTML = '<div class="warnbox"><p><b>うまくいきませんでした</b></p><p>' +
+    esc(message) + '</p><div class="btnrow">' +
+    '<button id="scanErrorClose" class="subbtn" type="button">閉じる</button></div></div>';
+  const b = $("scanErrorClose");
+  if(b) b.addEventListener("click", () => { $("scanError").innerHTML = ""; });
+  $("scanError").scrollIntoView({behavior:"smooth"});
 }
 
+function deepStatusHtml(){
+  const d = S.deepInfo;
+  if(!d) return "";
+  if(d.state === "running")
+    return '<p class="muted">集計は終わりました。重複・似た写真・中身の形式などの深い解析を進めています（上の進捗表示）。終わる前でも次へ進めます。</p>';
+  const skipped = [];
+  if(d.hashSkipped) skipped.push("重複確認の未解析 " + d.hashSkipped + "件（大きいファイルや上限を超えた分）");
+  if(d.dhashSkipped) skipped.push("似た写真の未解析 " + d.dhashSkipped + "件");
+  if(d.magicSkipped) skipped.push("中身の形式の未解析 " + d.magicSkipped + "件");
+  let h = '<p class="muted">深い解析: ' +
+    (d.state === "done" ? "完了" : d.state === "cancelled" ? "途中でやめました（集計結果は使えます）" : "エラーで停止") + "。";
+  if(skipped.length) h += skipped.join("、") + "。未解析の分は候補に出ていないことがあります。";
+  if(d.errors) h += "読めなかったファイル " + d.errors + "件。";
+  return h + "</p>";
+}
 function renderScanSummary(){
   const a = S.analyzed;
   if(!a){ $("scanSummary").innerHTML = ""; return; }
@@ -841,10 +947,19 @@ function renderScanSummary(){
     "<li>確認してから消す候補: " + g.confirm.length + "件 / " + fmtSize(g.confirm.reduce((s,it)=>s+it.file.size,0)) + "</li>" +
     "<li>危険の疑い: " + g.danger.length + "件</li>" +
     "</ul>" +
+    deepStatusHtml() +
     '<p class="muted">別のカテゴリやフォルダも続けて調べられます。終わったら「ここまでで結果を見る」で②確認へ進んでください。</p>';
   renderGuide();
 }
 
+async function afterAddSafe(label, guideIndex, entries, category){
+  try{ await afterAdd(label, guideIndex, entries, category); }
+  catch(e){
+    hideProgress();
+    showScanError("スキャンの処理でエラーが起きました（" + (e && e.message || e) +
+      "）。もう一度選んでみてください。直らない場合は件数を減らしてください。");
+  }
+}
 async function afterAdd(label, guideIndex, entries, category){
   if(!entries.length){
     alert(IS_ANDROID
@@ -852,11 +967,18 @@ async function afterAdd(label, guideIndex, entries, category){
       : "ファイルが選ばれませんでした。フォルダを選んで「使用」や「許可」を押してください。");
     return;
   }
-  const stats = addEntries(entries, label, guideIndex, category);
-  setProgress(0, entries.length, "スキャン中");
-  await yieldUI();
-  await analyze();
-  renderScanSummary();
+  let stats;
+  try{
+    stats = addEntries(entries, label, guideIndex, category);
+    // まず集計結果を即時表示する（深い解析の完了を待たない）
+    quickAnalyze();
+    renderScanSummary();
+  }catch(e){
+    hideProgress();
+    showScanError("選んだファイルの集計に失敗しました（" + (e && e.message || e) +
+      "）。件数を減らして、もう一度選んでみてください。");
+    return;
+  }
   let note = "<p>今回（" + esc(label) + "）: 新しく <b>" + stats.added + "件 / " + fmtSize(stats.addedSize) + "</b> を調べました。";
   if(stats.dupCount > 0)
     note += "選んだうち <b>" + stats.dupCount + "件</b> は調べ済みのファイルと重複していたので、二重には数えていません。";
@@ -893,8 +1015,10 @@ async function afterAdd(label, guideIndex, entries, category){
     });
   }
   $("scan").scrollIntoView({behavior:"smooth"});
-  /* フォルダ／カテゴリの順番スキャンでは、終わったら自動で次へ進む */
-  if((guideIndex != null || category) && !stats.guideBlocked) maybeAutoAdvance(false, dupRatio >= 0.5 ? 3000 : 900); // 重複警告が出た時は読めるよう長めに待つ
+  /* 集計が終わった時点で次フォルダ案内を出す（深い解析に引きずられない） */
+  if((guideIndex != null || category) && !stats.guideBlocked) maybeAutoAdvance(false, dupRatio >= 0.5 ? 3000 : 900);
+  /* 深い解析は進捗付きで裏で進める。終わったら結果表示が更新される */
+  deepAnalyze();
 }
 
 /* 「次へ自動で進む」設定（既定ON、端末に保存） */
@@ -1098,7 +1222,7 @@ $("folderInput").addEventListener("change", async e => {
   pendingCategory = null; pendingInputId = null;
   const label = gi != null ? GUIDE[gi].label :
     (files[0] && files[0].webkitRelativePath ? files[0].webkitRelativePath.split("/")[0] : "フォルダ");
-  await afterAdd(label, gi, files.map(f => ({file:f, path:f.webkitRelativePath || f.name})));
+  await afterAddSafe(label, gi, files.map(f => ({file:f, path:f.webkitRelativePath || f.name})));
 });
 $("filesInput").addEventListener("change", async e => {
   const files = Array.from(e.target.files);
@@ -1107,7 +1231,7 @@ $("filesInput").addEventListener("change", async e => {
   pendingCategory = null; pendingInputId = null;
   const label = gi != null ? GUIDE[gi].label : "選んだファイル";
   // webkitRelativePathが空でもファイル名で分類・表示できる
-  await afterAdd(label, gi, files.map(f => ({file:f, path:f.webkitRelativePath || f.name})));
+  await afterAddSafe(label, gi, files.map(f => ({file:f, path:f.webkitRelativePath || f.name})));
 });
 /* カテゴリ別スキャンの選択結果を、既存の積み上げ解析に合流させる */
 Object.entries(CATEGORY_SCANS).forEach(([key, c]) => {
@@ -1115,7 +1239,7 @@ Object.entries(CATEGORY_SCANS).forEach(([key, c]) => {
     const files = Array.from(e.target.files);
     e.target.value = "";
     pendingGuideIndex = null; pendingCategory = null; pendingInputId = null;
-    await afterAdd(c.label, null, files.map(f => ({file:f, path:f.webkitRelativePath || f.name})), key);
+    await afterAddSafe(c.label, null, files.map(f => ({file:f, path:f.webkitRelativePath || f.name})), key);
   });
 });
 
@@ -1152,15 +1276,22 @@ if(window.showDirectoryPicker){
     }
     setProgress(0, 1, "フォルダを読み取り中");
     await walk(dir, dir.name + "/");
-    await afterAdd(dir.name, null, entries);
+    await afterAddSafe(dir.name, null, entries);
   });
 }
 
+$("cancelDeepBtn").addEventListener("click", () => {
+  cancelDeep();
+  hideProgress();
+  if(S.deepInfo) S.deepInfo.state = "cancelled";
+  renderScanSummary();
+});
 $("resetScan").addEventListener("click", () => {
   if(!confirm("調べた結果をリセットして最初からやり直しますか？（ファイル自体は消えません）")) return;
   resetSession();
 });
 function resetSession(){
+  cancelDeep(); S.deepInfo = null;
   S.items.clear(); S.folders = []; S.guideDone.clear(); S.categoryDone.clear();
   S.analyzed = null; S.selected.clear(); S.expanded = {};
   S.reportSavedFor = ""; S.deleteTargets = [];
@@ -1571,7 +1702,7 @@ async function takeSharedFiles(){
     }
     if(entries.length){
       $("sharedState").textContent = "共有で " + entries.length + "件のファイルを受け取りました。点検に合流します。";
-      await afterAdd("共有で受け取ったファイル", null, entries);
+      await afterAddSafe("共有で受け取ったファイル", null, entries);
     } else {
       $("sharedState").textContent = "共有で受け取ったファイルが見つかりませんでした。もう一度、Filesアプリの「共有」から「スマホ点検」を選んでみてください。";
     }

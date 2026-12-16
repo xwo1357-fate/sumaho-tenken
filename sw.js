@@ -2,7 +2,7 @@
 /* スマホフルスキャン整理 PWA Service Worker
    更新時は CACHE_VERSION を上げてください。古いキャッシュは自動で消えます。
    共有（Web Share Target）の受け取りもここで行います。 */
-const CACHE_VERSION = "okataduke-v6";
+const CACHE_VERSION = "okataduke-v7";
 const SHARED_CACHE = "okataduke-shared-v1"; // 共有ファイルの一時置き場（消さない）
 const ASSETS = [
   "./",
@@ -75,7 +75,7 @@ self.addEventListener("fetch", event => {
       fetch(req)
         .then(res => {
           const copy = res.clone();
-          caches.open(CACHE_VERSION).then(cache => cache.put("./index.html", copy));
+          caches.open(CACHE_VERSION).then(cache => cache.put("./index.html", copy)).catch(() => {});
           return res;
         })
         .catch(() => caches.match("./index.html"))
@@ -86,7 +86,7 @@ self.addEventListener("fetch", event => {
   event.respondWith(
     caches.match(req).then(cached => cached || fetch(req).then(res => {
       const copy = res.clone();
-      caches.open(CACHE_VERSION).then(cache => cache.put(req, copy));
+      caches.open(CACHE_VERSION).then(cache => cache.put(req, copy)).catch(() => {});
       return res;
     }))
   );
