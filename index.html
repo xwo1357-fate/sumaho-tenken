@@ -100,6 +100,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
 .modal{background:var(--card);color:var(--text);width:100%;max-width:640px;max-height:88vh;overflow:auto;
   border-radius:18px 18px 0 0;padding:20px 18px 28px}
 .modal h3{margin-top:0;font-size:1.15rem}
+.modal ol{padding-left:1.4em;margin:10px 0}
+.modal ol li{margin:6px 0}
 </style>
 </head>
 <body>
@@ -138,14 +140,14 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
 
   <!-- ステップ1: フルスキャン -->
   <div id="step1">
-    <p class="muted">ブラウザの仕様で、スマホ全体を自動では調べられません。フォルダを1つずつ選んで積み上げると、その範囲を全部調べます。下の順番がおすすめです。</p>
+    <p class="muted" id="scanIntro">ブラウザの仕様で、スマホ全体を自動では調べられません。フォルダを1つずつ選んで積み上げると、その範囲を全部調べます。下の順番がおすすめです。</p>
     <ul class="guide" id="guideList"></ul>
     <div class="btnrow">
-      <button id="fullScanBtn" class="big" type="button">フルスキャン開始（Downloadを選ぶ）</button>
+      <button id="fullScanBtn" class="big" type="button">フルスキャン開始</button>
     </div>
     <div class="btnrow">
-      <button id="pickOtherFolder" class="subbtn" type="button">別のフォルダを選ぶ</button>
-      <button id="pickFiles" class="subbtn" type="button">ファイルを選ぶ</button>
+      <button id="pickOtherFolder" class="subbtn" type="button">別のフォルダの中身を選ぶ</button>
+      <button id="pickFiles" class="subbtn" type="button">ファイルをまとめて選ぶ</button>
       <button id="pickFsa" class="subbtn hidden" type="button">フォルダを選ぶ（削除までできる方式）</button>
     </div>
     <input id="folderInput" type="file" webkitdirectory multiple class="hidden">
@@ -176,7 +178,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
     <div class="btnrow">
       <button id="selectSafe" class="subbtn" type="button">安全な候補をまとめて選択</button>
       <button id="clearSel" class="subbtn" type="button">選択を全部外す</button>
-      <button id="backStep1" class="subbtn" type="button">①に戻ってフォルダを追加</button>
+      <button id="backStep1" class="subbtn" type="button">①に戻って追加で調べる</button>
     </div>
     <div id="groups"></div>
     <div class="stickybar">
@@ -190,6 +192,26 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
     <div id="deleteDone"></div>
   </div>
 </section>
+
+<!-- ファイル選択の手順ガイド（Android用） -->
+<div class="modalwrap" id="pickGuideModal" role="dialog" aria-modal="true" aria-labelledby="pickGuideTitle">
+  <div class="modal">
+    <h3 id="pickGuideTitle">ファイルの選び方</h3>
+    <p>Androidではフォルダ自体を選べないため、<b id="pickGuideFolder">Download</b>フォルダの中身を全部選んで調べます。</p>
+    <ol>
+      <li>下のボタンを押すと、ファイル選択画面（Filesアプリ）が開きます</li>
+      <li><b id="pickGuideFolder2">Download</b>フォルダを開きます（左上のメニューや「ダウンロード」から探せます）</li>
+      <li>ファイルを1つ<b>長押し</b>して選択状態にします</li>
+      <li>右上の「⋮」メニューから<b>「すべて選択」</b>を押します（出ない場合は画面上の全選択チェックを探してください）</li>
+      <li>右上の「開く」または「選択」を押すと、スキャンが始まります</li>
+    </ol>
+    <p class="muted">カメラが開いたり写真だけの画面になったら、戻って「ファイル」や「Files」を選んでください。選ぶだけでは何も消えません。</p>
+    <div class="btnrow">
+      <button id="openPickerBtn" type="button">分かった、ファイル選択を開く</button>
+      <button id="cancelPickBtn" class="subbtn" type="button">やめる</button>
+    </div>
+  </div>
+</div>
 
 <!-- 最終確認モーダル -->
 <div class="modalwrap" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
@@ -254,7 +276,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
 <section id="limits">
   <h2>このアプリでできないこと</h2>
   <ul>
-    <li>スマホ全体を自動で全部調べること（Androidの仕様で、調べる範囲はフォルダごとに選ぶ必要があります）</li>
+    <li>スマホ全体を自動で全部調べること（Androidの仕様で、調べる範囲はフォルダごとに中身を全て選ぶ必要があります）</li>
     <li>他のアプリのキャッシュや内部データを直接消すこと</li>
     <li>通常の環境では、この画面からファイルを直接削除すること（削除リストを作るので、ファイルアプリで消してください。対応環境では確認付きで実削除も試せます）</li>
     <li>ウイルスかどうかを確定すること（「危険の疑い」として理由を表示します）</li>
@@ -389,6 +411,11 @@ const GUIDE = [
   {label:"Documents", hint:"文書ファイル"},
   {label:"その他", hint:"気になるフォルダがあれば追加"}
 ];
+/* Android Chromeでは webkitdirectory がフォルダピッカーとして働かず、
+   ファイル/カメラのアプリ選択になってしまう。そのためAndroidでは
+   「ファイルをまとめて選択」方式（multipleのみ、accept/captureなし）を使う。 */
+const IS_ANDROID = /Android/i.test(navigator.userAgent || "");
+const CAN_FOLDER_PICK = !IS_ANDROID && ("webkitdirectory" in document.createElement("input"));
 const CATS = [
   ["写真", /\.(jpe?g|png|gif|webp|heic|heif|bmp)$/i],
   ["動画", /\.(mp4|mov|mkv|webm|avi|3gp)$/i],
@@ -445,10 +472,10 @@ function renderGuide(){
   }).join("");
   const btn = $("fullScanBtn");
   if(next >= 0){
-    btn.textContent = (S.items.size ? "続けてスキャン（" : "フルスキャン開始（") + GUIDE[next].label + "を選ぶ）";
+    btn.textContent = (S.items.size ? "続けてスキャン（" : "フルスキャン開始（") + GUIDE[next].label + (CAN_FOLDER_PICK ? "を選ぶ）" : "の中身を全て選ぶ）");
     btn.disabled = false;
   } else {
-    btn.textContent = "おすすめフォルダは全部調べました";
+    btn.textContent = "おすすめの範囲は全部調べました";
     btn.disabled = true;
   }
   $("step1Actions").classList.toggle("hidden", S.items.size === 0);
@@ -626,13 +653,15 @@ function renderScanSummary(){
     "<li>確認してから消す候補: " + g.confirm.length + "件 / " + fmtSize(g.confirm.reduce((s,it)=>s+it.file.size,0)) + "</li>" +
     "<li>危険の疑い: " + g.danger.length + "件</li>" +
     "</ul>" +
-    '<p class="muted">別のフォルダも続けて調べられます。終わったら「ここまでで結果を見る」で②確認へ進んでください。</p>';
+    '<p class="muted">別のフォルダの中身も続けて調べられます。終わったら「ここまでで結果を見る」で②確認へ進んでください。</p>';
   renderGuide();
 }
 
 async function afterAdd(label, guideIndex, entries){
   if(!entries.length){
-    alert("ファイルが選ばれませんでした。フォルダを選んで「使用」や「許可」を押してください。");
+    alert(IS_ANDROID
+      ? "ファイルが選ばれませんでした。ファイル選択画面でフォルダを開き、ファイルを1つ長押し → 右上の「⋮」→「すべて選択」→「開く」の順に選んでください。"
+      : "ファイルが選ばれませんでした。フォルダを選んで「使用」や「許可」を押してください。");
     return;
   }
   const added = addEntries(entries, label, guideIndex);
@@ -641,22 +670,45 @@ async function afterAdd(label, guideIndex, entries){
   await analyze();
   renderScanSummary();
   if(added === 0){
-    $("scanSummary").innerHTML += '<p class="muted">※選んだフォルダは既に調べ済みでした（新しいファイルは増えていません）。</p>';
+    $("scanSummary").innerHTML += '<p class="muted">※選んだ範囲は既に調べ済みでした（新しいファイルは増えていません）。</p>';
   }
   $("scan").scrollIntoView({behavior:"smooth"});
 }
 
 let pendingGuideIndex = null;
+function showPickGuide(guideIndex){
+  const label = guideIndex != null ? GUIDE[guideIndex].label : "調べたい";
+  $("pickGuideFolder").textContent = label;
+  $("pickGuideFolder2").textContent = label;
+  $("pickGuideModal").classList.add("show");
+}
 function pickFolderFor(guideIndex){
   pendingGuideIndex = guideIndex;
-  $("folderInput").click();
+  if(CAN_FOLDER_PICK){
+    $("folderInput").click();
+  } else {
+    // Android等: 先に手順ガイドを出し、確認後にファイル選択を開く
+    showPickGuide(guideIndex);
+  }
 }
+$("openPickerBtn").addEventListener("click", () => {
+  $("pickGuideModal").classList.remove("show");
+  $("filesInput").click();
+});
+$("cancelPickBtn").addEventListener("click", () => {
+  $("pickGuideModal").classList.remove("show");
+  pendingGuideIndex = null;
+});
 $("fullScanBtn").addEventListener("click", () => {
   const next = nextGuideIndex();
   if(next >= 0) pickFolderFor(next);
 });
 $("pickOtherFolder").addEventListener("click", () => pickFolderFor(null));
-$("pickFiles").addEventListener("click", () => { pendingGuideIndex = null; $("filesInput").click(); });
+$("pickFiles").addEventListener("click", () => {
+  pendingGuideIndex = null;
+  if(IS_ANDROID) showPickGuide(null);
+  else $("filesInput").click();
+});
 $("folderInput").addEventListener("change", async e => {
   const files = Array.from(e.target.files);
   e.target.value = "";
@@ -668,8 +720,19 @@ $("folderInput").addEventListener("change", async e => {
 $("filesInput").addEventListener("change", async e => {
   const files = Array.from(e.target.files);
   e.target.value = "";
-  await afterAdd("選んだファイル", null, files.map(f => ({file:f, path:f.name})));
+  const gi = pendingGuideIndex; pendingGuideIndex = null;
+  const label = gi != null ? GUIDE[gi].label : "選んだファイル";
+  // webkitRelativePathが空でもファイル名で分類・表示できる
+  await afterAdd(label, gi, files.map(f => ({file:f, path:f.webkitRelativePath || f.name})));
 });
+
+/* 環境に合わせた案内文 */
+if(!CAN_FOLDER_PICK){
+  $("scanIntro").innerHTML = "ブラウザの仕様で、スマホ全体を自動では調べられません。" +
+    "Androidではフォルダ自体を選べないため、<b>フォルダを開いて中身を全て選ぶ</b>方式で、" +
+    "Download → DCIM → Pictures → Documents の順に積み上げて調べます。ボタンを押すと選び方の手順が出ます。";
+  $("pickFsa").classList.add("hidden");
+}
 
 /* File System Access API: 実削除できる環境用（対応ブラウザのみ表示） */
 if(window.showDirectoryPicker){
@@ -932,7 +995,7 @@ function renderStep3(items, deleted, failed){
     '<button id="saveDeleteLog" type="button">削除の記録を保存する</button>' +
     '<button id="rescanBtn" class="subbtn" type="button">再スキャンして差分を見る</button>' +
     '<button id="backStep2" class="subbtn" type="button">②確認に戻る</button></div>';
-  html += '<p class="muted">再スキャンで同じフォルダを調べ直すと、記録の差分で「どれだけ空いたか」が分かります。</p>';
+  html += '<p class="muted">再スキャンで同じフォルダの中身を選び直すと、記録の差分で「どれだけ空いたか」が分かります。</p>';
   $("deleteDone").innerHTML = html;
   setStep(3);
   $("scan").scrollIntoView({behavior:"smooth"});
@@ -1014,7 +1077,7 @@ function renderDashboard(){
   const banner = $("dueBanner");
   if(!reports.length){
     banner.className = "banner due show";
-    banner.textContent = "初回の点検がまだです。Downloadフォルダから試してみましょう。";
+    banner.textContent = "初回の点検がまだです。Downloadの中身を全て選んで試してみましょう。";
     return;
   }
   const last = reports[reports.length-1];
@@ -1024,7 +1087,7 @@ function renderDashboard(){
   $("dNext").textContent = "前回点検: " + fmtDate(last.t) + " / 次回予定: " + fmtDate(next) + "（週1回）";
   if(Date.now() >= next){
     banner.className = "banner due show";
-    banner.textContent = "点検の時間です。Downloadフォルダを選んで点検してみましょう。";
+    banner.textContent = "点検の時間です。Downloadの中身を全て選んで点検してみましょう。";
   } else {
     banner.className = "banner";
     banner.textContent = "";
