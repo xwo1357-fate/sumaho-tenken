@@ -2,7 +2,7 @@
 /* スマホフルスキャン整理 PWA Service Worker
    更新時は CACHE_VERSION を上げてください。古いキャッシュは自動で消えます。
    共有（Web Share Target）の受け取りもここで行います。 */
-const CACHE_VERSION = "okataduke-v7";
+const CACHE_VERSION = "okataduke-v8";
 const SHARED_CACHE = "okataduke-shared-v1"; // 共有ファイルの一時置き場（消さない）
 const ASSETS = [
   "./",

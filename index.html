@@ -113,6 +113,14 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
 .warnbox p{margin:4px 0}
 .toggleline{display:flex;gap:10px;align-items:flex-start;background:var(--chip);border-radius:12px;padding:12px 14px;margin:12px 0;cursor:pointer}
 .toggleline .sub{display:block;font-size:.85rem;color:var(--muted);font-weight:400}
+.levelchip{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.8rem;font-weight:700;margin-right:6px}
+.levelchip.lv3{background:var(--warn);color:#fff}
+.levelchip.lv2{background:var(--amberbg);border:1px solid var(--amber);color:var(--amber)}
+.levelchip.lv1{background:var(--chip);color:var(--muted)}
+.dangerbox{background:var(--warnbg);border:2px solid var(--warn);border-radius:12px;padding:12px 14px;margin:12px 0}
+.dangerbox h3{margin-top:0;color:var(--warn)}
+.dangerbox ol{padding-left:1.4em;margin:8px 0}
+.dangerbox ol li{margin:5px 0}
 </style>
 </head>
 <body>
@@ -300,7 +308,10 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
   <div id="checklist"></div>
   <p><b id="securityRate"></b></p>
   <h3>公式のウイルススキャン</h3>
-  <p>Playストア → 右上のアイコン → Playプロテクト → スキャン、で公式の検査ができます。このアプリの「危険の疑い」は補助的な確認で、ウイルスかどうかを確定するものではありません。</p>
+<p>Playストア → 右上のアイコン → Playプロテクト → スキャン、で公式の検査ができます。このアプリの「危険の疑い」は補助的な確認で、ウイルスかどうかを確定するものではありません。</p>
+<h3>このアプリのウイルス点検で見ているもの</h3>
+<p>選んだファイルについて、名前の見た目（文書に見せかけた二重拡張子、実行形式、ランダムな名前、最近ダウンロードされた実行ファイルなど）と、中身（拡張子と実際の形式の不一致、テスト用ウイルス文字列EICAR、スクリプトの危険な書き方、APKの権限の組み合わせと署名の有無、ZIPの中の実行ファイルなど）を調べ、危険度（高・中・低）と理由を表示します。</p>
+<p class="muted">大手ベンダーのウイルスデータベースは持っていないため、確定判定はできません。心当たりのある正規のファイルでも「危険の疑い」に出ることがあります（誤検出）。逆に、出なかったから安全とも言い切れません。最終確認はPlayプロテクトで行ってください。危険の疑いは自動選択されず、消すかどうかは自分でチェックを入れて決めます。</p>
   <h3>他のアプリのキャッシュ削除</h3>
   <p>設定 → アプリ → 対象のアプリ → ストレージ → キャッシュを削除、の順です。ブラウザのアプリからは他のアプリのキャッシュを直接消せません。</p>
 </section>
@@ -336,7 +347,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
     <li>スマホ全体を自動で全部調べること（Androidの仕様で、調べる範囲はカテゴリやフォルダごとに自分で選ぶ必要があります）</li>
     <li>他のアプリのキャッシュや内部データを直接消すこと</li>
     <li>通常の環境では、この画面からファイルを直接削除すること（削除リストを作るので、ファイルアプリで消してください。対応環境では確認付きで実削除も試せます）</li>
-    <li>ウイルスかどうかを確定すること（「危険の疑い」として理由を表示します）</li>
+    <li>ウイルスかどうかを確定すること（名前と中身の兆候から「危険の疑い」を危険度・理由付きで表示します。誤検出もあり得ます。公式検査はPlayプロテクトで）</li>
+<li>選んでいないファイルや、インストール済みアプリの中身を調べること</li>
     <li>WebAssembly（高速計算の仕組み）を使っても、ファイルへのアクセス権は増えません。重複検出の計算に使っているだけです</li>
     <li>「共有」から受け取れるのは、自分で選んで共有したファイルだけです</li>
   </ul>
@@ -498,7 +510,7 @@ function category(name){
   return "その他";
 }
 const EXEC_RE = /\.(apk|exe|bat|cmd|js|vbs|scr|ps1|msi|jar|sh)$/i;
-const DOUBLE_RE = /\.(pdf|jpe?g|png|docx?|xlsx?|txt|zip)\.(apk|exe|bat|js|vbs|scr)$/i;
+const DOUBLE_RE = /\.(pdf|jpe?g|png|gif|webp|docx?|xlsx?|pptx?|txt|zip|mp4|mp3|html?)\.(apk|exe|bat|cmd|js|vbs|scr|ps1|msi|jar|sh|hta|wsf)$/i;
 const CACHE_RE = /(cache|tmp|temp|thumbnail|\.thumbs|\.log$|\.bak$|backup)/i;
 const SHOT_RE = /(screenshot|スクリーンショット|screen_?shot)/i;
 const IMG_RE = /\.(jpe?g|png|gif|webp|bmp)$/i;
@@ -624,15 +636,317 @@ function addEntries(entries, label, guideIndex, category){
     selectedCount:entries.length, guideBlocked:guideBlocked};
 }
 
-async function magicMismatch(file){
-  const ext = (file.name.split(".").pop() || "").toLowerCase();
-  const sigs = {jpg:[0xFF,0xD8], jpeg:[0xFF,0xD8], png:[0x89,0x50], gif:[0x47,0x49],
-    pdf:[0x25,0x50], zip:[0x50,0x4B], apk:[0x50,0x4B]};
-  if(!sigs[ext] || file.size < 4) return false;
-  try{
-    const buf = new Uint8Array(await file.slice(0,4).arrayBuffer());
-    return !(buf[0] === sigs[ext][0] && buf[1] === sigs[ext][1]);
-  }catch(e){ return false; }
+/* ============================================================
+ウイルス点検（危険の疑い）
+大手ベンダーのデータベースは無いため確定判定はできません。
+名前の兆候（集計段階で全件）と中身の兆候（深い解析で進捗付き）から
+危険度 高(3)/中(2)/低(1) と理由を出します。誤検出もあり得ます。
+============================================================ */
+const EICAR = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
+const LEVEL_LABEL = {3:"高", 2:"中", 1:"低"};
+function dangerLevelOf(it){
+return (it.dangerFindings || []).reduce((m,f) => Math.max(m, f.level), 0);
+}
+function extOf(name){
+const m = String(name || "").toLowerCase().match(/\.([a-z0-9]{1,10})$/);
+return m? m[1]: "";
+}
+/* 名前だけの軽い判定（集計段階で選んだ全件に実施） */
+function quickDangerFindings(it, now){
+const out = [];
+const name = it.name || "";
+const lower = name.toLowerCase();
+const ext = extOf(name);
+const ageDays = (now - (it.file.lastModified || now)) / 86400000;
+const add = (level, text) => out.push({level:level, text:text});
+if(/[\u202a-\u202e\u2066-\u2069]/.test(name))
+add(3, "ファイル名に表示を偽装する特殊文字（文字の向きを変える制御文字）が含まれています");
+if(/[\u200b-\u200f\ufeff]/.test(name))
+add(2, "ファイル名に見えない特殊文字が含まれています（偽装の可能性）");
+if(/\s\.(apk|exe|bat|cmd|js|vbs|scr|ps1|msi|jar|sh)$/i.test(name) || /\s{2,}/.test(name.replace(/\.[^.]+$/, "")))
+add(2, "ファイル名の空白の付け方が不自然です（拡張子を隠す偽装の可能性）");
+if(DOUBLE_RE.test(name))
+add(3, "二重拡張子です（文書や画像に見せかけた実行ファイルの可能性）");
+const strongExec = ["exe","scr","bat","cmd","vbs","ps1","msi","jar","dex","com","pif","hta","wsf","jse","vbe"];
+const scriptExt = ["js","mjs","sh","bash","php","py","pl","rb"];
+if(strongExec.indexOf(ext) >= 0)
+add(2, "実行形式のファイル（." + ext + "）です。心当たりがなければ開かないでください");
+else if(scriptExt.indexOf(ext) >= 0)
+add(1, "スクリプト形式のファイル（." + ext + "）です。中身の書き方も確認します");
+if((ext === "apk" || ext === "apks" || ext === "xapk") && it.file.size > 0){
+if(ageDays <= 30)
+add(2, "最近（30日以内）ダウンロードされたAPKです。入れた覚え・配布元に心当たりがあるか確認してください");
+if(it.file.size < 10240)
+add(2, "APKとしては極端に小さいファイルです（偽装や壊れたファイルの可能性）");
+}
+if((strongExec.indexOf(ext) >= 0 || scriptExt.indexOf(ext) >= 0) && ageDays <= 7 && it.file.size > 0)
+add(2, "最近（7日以内）に作られた実行・スクリプト形式のファイルです");
+// ランダム/偽装らしい名前（スクリーンショット等の定型名は除く）
+const base = name.replace(/\.[^.]+$/, "");
+const knownPrefix = /^(screenshot|img|vid|dsc|pxl|wa|received|download|image|photo|video|audio|document|scan|スクリーンショット|画像|動画)/i;
+if(base.length >= 16 && /^[A-Za-z0-9_\-]+$/.test(base) &&!knownPrefix.test(base)){
+const letters = (base.match(/[A-Za-z]/g) || []).length;
+const digits = (base.match(/[0-9]/g) || []).length;
+const vowels = (base.match(/[aeiouAEIOU]/g) || []).length;
+const uuidLike = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(base);
+if(uuidLike || (letters >= 8 && digits >= 3 && vowels / Math.max(1, letters) < 0.18)){
+const risky = strongExec.indexOf(ext) >= 0 || scriptExt.indexOf(ext) >= 0 ||
+["apk","zip","rar","7z"].indexOf(ext) >= 0;
+add(risky? 2: 1, "ランダムな文字列のようなファイル名です（配布元不明のファイルによくある形）");
+}
+}
+if(/^(free|無料|当選|prize|winner|gift|プレゼント|更新|update|security|セキュリティ|警告|alert)/i.test(base) &&
+(strongExec.indexOf(ext) >= 0 || ext === "apk" || scriptExt.indexOf(ext) >= 0))
+add(2, "「無料」「当選」「更新」などをうたう名前の実行・スクリプト形式です（だましの手口によくある形）");
+return out;
+}
+/* 中身の形式判定（マジックナンバー） */
+function detectMagic(b){
+const starts = arr => arr.every((v,i) => b[i] === v);
+const ascii = (off, str) => str.split("").every((c,i) => b[off+i] === c.charCodeAt(0));
+if(b.length >= 2 && starts([0x4D,0x5A])) return "exe"; // MZ
+if(b.length >= 4 && starts([0x7F,0x45,0x4C,0x46])) return "elf"; // ELF
+if(b.length >= 4 && (starts([0xFE,0xED,0xFA,0xCE]) || starts([0xCE,0xFA,0xED,0xFE]) ||
+starts([0xFE,0xED,0xFA,0xCF]) || starts([0xCF,0xFA,0xED,0xFE]))) return "macho";
+if(b.length >= 4 && starts([0x50,0x4B,0x03,0x04])) return "zip"; // ZIP/APK/JAR
+if(b.length >= 4 && ascii(0, "dex\n")) return "dex";
+if(b.length >= 4 && ascii(0, "%PDF")) return "pdf";
+if(b.length >= 4 && starts([0x89,0x50,0x4E,0x47])) return "png";
+if(b.length >= 3 && starts([0xFF,0xD8,0xFF])) return "jpeg";
+if(b.length >= 4 && ascii(0, "GIF8")) return "gif";
+if(b.length >= 12 && ascii(0, "RIFF") && ascii(8, "WEBP")) return "webp";
+if(b.length >= 12 && ascii(4, "ftyp")) return "mp4";
+if(b.length >= 3 && starts([0x49,0x44,0x33])) return "mp3";
+if(b.length >= 2 && starts([0xFF,0xFB])) return "mp3";
+if(b.length >= 4 && ascii(0, "OggS")) return "ogg";
+if(b.length >= 2 && starts([0x1F,0x8B])) return "gzip";
+if(b.length >= 7 && ascii(0, "Rar!")) return "rar";
+if(b.length >= 6 && starts([0x37,0x7A,0xBC,0xAF,0x27,0x1C])) return "7z";
+if(b.length >= 2 && ascii(0, "#!")) return "shebang";
+return null;
+}
+const MAGIC_EXPECT = {
+jpg:["jpeg"], jpeg:["jpeg"], png:["png"], gif:["gif"], webp:["webp"],
+pdf:["pdf"], zip:["zip"], apk:["zip"], apks:["zip"], xapk:["zip"], aab:["zip"], jar:["zip"],
+mp4:["mp4"], mov:["mp4"], m4a:["mp4"], mp3:["mp3"], ogg:["ogg"],
+gz:["gzip"], rar:["rar"], "7z":["7z"], exe:["exe"], dll:["exe"], dex:["dex"]
+};
+const MAGIC_LABEL = {exe:"Windows実行ファイル", elf:"Linux/Android実行ファイル(ELF)",
+macho:"Mac実行ファイル", zip:"ZIP/APK形式", dex:"Androidプログラム(dex)", pdf:"PDF",
+png:"PNG画像", jpeg:"JPEG画像", gif:"GIF画像", webp:"WebP画像", mp4:"MP4系動画",
+mp3:"MP3音声", ogg:"Ogg音声", gzip:"gzip圧縮", rar:"RAR圧縮", "7z":"7z圧縮", shebang:"スクリプト"};
+/* スクリプト系の危険パターン */
+const SCRIPT_PATTERNS = [
+{re:/powershell(\.exe)?\s+[^\n]*(-enc|-encodedcommand|-e\s)/i, level:3, text:"PowerShellの暗号化コマンド実行（マルウェアでよく使われる書き方）"},
+{re:/(curl|wget)\s+[^\n|]*\|\s*(sh|bash)/i, level:3, text:"ネットから取った内容をそのまま実行する書き方（curl/wget → シェル）"},
+{re:/(coinhive|cryptonight|stratum\+tcp|miner\.start|webminer)/i, level:3, text:"暗号資産マイニングの痕跡らしい文字列"},
+{re:/\beval\s*\(/, level:2, text:"eval（文字列をプログラムとして実行する書き方）"},
+{re:/new\s+Function\s*\(/, level:2, text:"Functionコンストラクタ（文字列をプログラムとして実行する書き方）"},
+{re:/document\.write\s*\(\s*unescape/i, level:3, text:"document.write+unescape（難読化した内容を画面に書き込む書き方）"},
+{re:/(fetch|XMLHttpRequest|sendBeacon|WebSocket)\s*\(/, level:1, text:"外部と通信する書き方"},
+{re:/https?:\/\/[^\s"'<>]+/i, level:1, text:"外部サイトのURLを含む"},
+{re:/\batob\s*\(/, level:1, text:"atob（Base64の復号。難読化に使われることがある）"},
+{re:/[A-Za-z0-9+/=]{500,}/, level:2, text:"非常に長いBase64らしい文字列（難読化・埋め込みの兆候）"},
+{re:/(\\x[0-9a-f]{2}){20,}/i, level:2, text:"16進エスケープの羅列（難読化の兆候）"},
+{re:/(String\.fromCharCode\s*\([^)]*\)\s*\+?\s*){3,}/, level:2, text:"文字コードからの文字列組み立て（難読化の兆候）"},
+{re:/<iframe[^>]+(width\s*=\s*["']?0|height\s*=\s*["']?0|display\s*:\s*none|visibility\s*:\s*hidden)/i, level:2, text:"見えないiframe（隠れた読み込みの兆候）"},
+{re:/<meta[^>]+http-equiv\s*=\s*["']?refresh/i, level:1, text:"自動で別ページへ飛ばす設定（meta refresh）"},
+{re:/chmod\s+\+x/, level:2, text:"実行権限を付けるコマンド（chmod +x）"},
+{re:/rm\s+-rf\s+\//, level:3, text:"システム全体を消すコマンド（rm -rf /）"},
+{re:/(base64\s+-d|openssl\s+enc\s+-d)[^\n]*\|\s*(sh|bash)/i, level:3, text:"復号した内容をそのまま実行する書き方"}
+];
+function scriptFindings(text){
+const hits = SCRIPT_PATTERNS.filter(p => p.re.test(text));
+const out = hits.map(p => ({level:p.level, text:"スクリプトの中身: " + p.text}));
+const has = re => hits.some(p => p.re === re);
+// 組み合わせで危険度を上げる
+const evalHit = hits.some(p => /eval/.test(p.text));
+const commHit = hits.some(p => /外部と通信|外部サイト/.test(p.text));
+if(evalHit && commHit)
+out.push({level:3, text:"スクリプトの中身: 外部から取った内容を実行できる組み合わせ（eval＋通信）"});
+if(hits.length >= 4)
+out.push({level:3, text:"スクリプトの中身: 危険な兆候が複数（" + hits.length + "種類）重なっています"});
+return out;
+}
+/* ZIP/APKの目次（セントラルディレクトリ）を読む */
+async function zipEntries(file){
+const tailSize = Math.min(file.size, 262144);
+const tail = new Uint8Array(await file.slice(file.size - tailSize).arrayBuffer());
+let eocd = -1;
+for(let i = tail.length - 22; i >= 0; i--){
+if(tail[i] === 0x50 && tail[i+1] === 0x4B && tail[i+2] === 0x05 && tail[i+3] === 0x06){ eocd = i; break;}
+}
+if(eocd < 0) return null;
+const dv = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+const count = dv.getUint16(eocd + 10, true);
+const cdSize = dv.getUint32(eocd + 12, true);
+const cdOffset = dv.getUint32(eocd + 16, true);
+if(count > 20000 || cdSize > 8*1024*1024 || cdOffset + cdSize > file.size) return null;
+const cd = new Uint8Array(await file.slice(cdOffset, cdOffset + cdSize).arrayBuffer());
+const cdv = new DataView(cd.buffer, cd.byteOffset, cd.byteLength);
+const entries = [];
+let pos = 0;
+const decoder = new TextDecoder("utf-8", {fatal:false});
+for(let n = 0; n < count && pos + 46 <= cd.length; n++){
+if(!(cd[pos] === 0x50 && cd[pos+1] === 0x4B && cd[pos+2] === 0x01 && cd[pos+3] === 0x02)) break;
+const method = cdv.getUint16(pos + 10, true);
+const compSize = cdv.getUint32(pos + 20, true);
+const nameLen = cdv.getUint16(pos + 28, true);
+const extraLen = cdv.getUint16(pos + 30, true);
+const commentLen = cdv.getUint16(pos + 32, true);
+const localOffset = cdv.getUint32(pos + 42, true);
+const name = decoder.decode(cd.subarray(pos + 46, pos + 46 + nameLen));
+entries.push({name:name, method:method, compSize:compSize, localOffset:localOffset});
+pos += 46 + nameLen + extraLen + commentLen;
+}
+return entries;
+}
+async function zipEntryData(file, entry, maxBytes){
+if(entry.compSize > maxBytes) return null;
+const head = new Uint8Array(await file.slice(entry.localOffset, entry.localOffset + 30).arrayBuffer());
+if(head.length < 30 ||!(head[0] === 0x50 && head[1] === 0x4B && head[2] === 0x03 && head[3] === 0x04)) return null;
+const dv = new DataView(head.buffer, head.byteOffset, head.byteLength);
+const nameLen = dv.getUint16(26, true), extraLen = dv.getUint16(28, true);
+const start = entry.localOffset + 30 + nameLen + extraLen;
+const comp = await file.slice(start, start + entry.compSize).arrayBuffer();
+if(entry.method === 0) return new Uint8Array(comp);
+if(entry.method === 8 && typeof DecompressionStream!== "undefined"){
+const stream = new Blob([comp]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+const buf = await new Response(stream).arrayBuffer();
+return new Uint8Array(buf);
+}
+return null;
+}
+const DANGEROUS_PERMS = {
+SEND_SMS:"SMS送信", READ_SMS:"SMS読み取り", RECEIVE_SMS:"SMS受信",
+CALL_PHONE:"電話発信", READ_CALL_LOG:"通話履歴の読み取り", READ_CONTACTS:"連絡先の読み取り",
+RECORD_AUDIO:"マイク録音", CAMERA:"カメラ", ACCESS_FINE_LOCATION:"正確な位置情報",
+SYSTEM_ALERT_WINDOW:"他のアプリの上に表示", REQUEST_INSTALL_PACKAGES:"他のアプリのインストール",
+BIND_ACCESSIBILITY_SERVICE:"ユーザー補助サービス", QUERY_ALL_PACKAGES:"全アプリ一覧の取得",
+MANAGE_EXTERNAL_STORAGE:"全ファイルへのアクセス", READ_EXTERNAL_STORAGE:"ファイル読み取り",
+WRITE_EXTERNAL_STORAGE:"ファイル書き込み", READ_PHONE_STATE:"電話状態の取得",
+GET_ACCOUNTS:"アカウント取得", BODY_SENSORS:"生体センサー", ACTIVITY_RECOGNITION:"行動認識"
+};
+async function apkFindings(file, entries){
+const out = [];
+const names = entries.map(e => e.name);
+const hasManifest = names.indexOf("AndroidManifest.xml") >= 0;
+const hasDex = names.some(n => /^classes\d*\.dex$/.test(n));
+const signed = names.some(n => /^META-INF\/[^/]+\.(RSA|DSA|EC)$/i.test(n)) ||
+names.some(n => n.indexOf("META-INF/") === 0 && /\.SF$/i.test(n));
+if(!hasManifest)
+out.push({level:3, text:"APKの中身: AndroidManifest.xmlがありません（APKに見せかけた別物の可能性）"});
+if(!hasDex)
+out.push({level:1, text:"APKの中身: プログラム本体（classes.dex）が見当たりません"});
+if(!signed)
+out.push({level:2, text:"APKの中身: 署名ファイルが見当たりません（改変されたものや、正規の配布物でない可能性）"});
+if(names.some(n => /^lib\/[^/]+\/[^/]+\.so$/i.test(n)))
+out.push({level:1, text:"APKの中身: ネイティブコード（.so）を含みます"});
+// AndroidManifest.xml（バイナリXML）の文字列から権限を抽出
+let perms = [];
+const manifestEntry = entries.filter(e => e.name === "AndroidManifest.xml")[0];
+if(manifestEntry){
+try{
+const data = await zipEntryData(file, manifestEntry, 2*1024*1024);
+if(data){
+let text16 = "", text8 = "";
+try{ text16 = new TextDecoder("utf-16le", {fatal:false}).decode(data);}catch(e){}
+try{ text8 = new TextDecoder("utf-8", {fatal:false}).decode(data);}catch(e){}
+const found = new Set();
+[text16, text8].forEach(t => {
+const m = t.match(/android\.permission\.[A-Z0-9_]+/g) || [];
+m.forEach(x => found.add(x.replace("android.permission.", "")));
+});
+perms = Array.from(found);
+}
+}catch(e){ /* 読めなければ権限不明として扱う */}
+}
+const dangerous = perms.filter(p => DANGEROUS_PERMS[p]);
+if(dangerous.length){
+out.push({level: dangerous.length >= 4? 3: 2,
+text:"APKの権限: 強い権限を要求しています（" +
+dangerous.map(p => DANGEROUS_PERMS[p]).join("、") + "）"});
+}
+const has = p => perms.indexOf(p) >= 0;
+const internet = has("INTERNET");
+if(internet && (has("SEND_SMS") || has("READ_SMS")))
+out.push({level:3, text:"APKの権限の組み合わせ: SMS＋ネット通信（認証コードの盗み出しに使われる形）"});
+if(internet && (has("READ_CONTACTS") || has("READ_CALL_LOG")))
+out.push({level:3, text:"APKの権限の組み合わせ: 連絡先・通話履歴＋ネット通信（情報の持ち出しに使われる形）"});
+if(has("BIND_ACCESSIBILITY_SERVICE") || /accessibility/i.test(names.join(" ")))
+out.push({level:3, text:"APKの中身: ユーザー補助サービス関連の記述があります（画面操作を乗っ取る手口に使われる）"});
+if(has("SYSTEM_ALERT_WINDOW") && has("BIND_ACCESSIBILITY_SERVICE"))
+out.push({level:3, text:"APKの権限の組み合わせ: 画面の上に表示＋ユーザー補助（偽のログイン画面の手口に使われる形）"});
+if(has("REQUEST_INSTALL_PACKAGES"))
+out.push({level:3, text:"APKの権限: 他のアプリをインストールする権限を要求しています"});
+if(internet && (has("RECORD_AUDIO") || has("CAMERA")))
+out.push({level:2, text:"APKの権限の組み合わせ: マイク・カメラ＋ネット通信"});
+if(perms.length &&!dangerous.length)
+out.push({level:1, text:"APKの権限: 強い権限は見当たりませんでした（権限" + perms.length + "件を確認）"});
+return out;
+}
+function zipContentFindings(entries){
+const out = [];
+const names = entries.map(e => e.name);
+if(names.some(n => n.indexOf("../") >= 0 || n.indexOf("..\\") >= 0))
+out.push({level:3, text:"ZIPの中身: フォルダの外へ書き出すようなパス（../）が含まれています"});
+const innerExec = names.filter(n => /\.(apk|exe|bat|cmd|js|vbs|scr|ps1|msi|jar|sh|dex)$/i.test(n));
+if(innerExec.length)
+out.push({level:2, text:"ZIPの中身: 実行・スクリプト形式のファイルが入っています（" +
+innerExec.slice(0,3).join("、") + (innerExec.length > 3? " など" + innerExec.length + "件": "") + "）"});
+const innerDouble = names.filter(n => DOUBLE_RE.test(n.split("/").pop()));
+if(innerDouble.length)
+out.push({level:3, text:"ZIPの中身: 二重拡張子のファイルが入っています（" + innerDouble.slice(0,3).join("、") + "）"});
+return out;
+}
+/* 中身の深い判定（1ファイル分）。読む量は先頭中心に抑える */
+async function contentDangerFindings(it){
+const file = it.file;
+const ext = extOf(it.name);
+const out = [];
+if(file.size === 0) return out;
+const headLen = Math.min(file.size, 262144);
+const head = new Uint8Array(await file.slice(0, headLen).arrayBuffer());
+// EICAR（テスト用ウイルス文字列）: 先頭256KBから検索
+let headText = "";
+try{ headText = new TextDecoder("latin1").decode(head);}catch(e){}
+if(headText.indexOf(EICAR) >= 0)
+out.push({level:3, text:"テスト用ウイルス文字列（EICAR）を検出しました。本物のウイルスではなく、検出の動作確認用の文字列です。心当たりがなければ消してください"});
+const magic = detectMagic(head);
+const expected = MAGIC_EXPECT[ext];
+if(magic && expected && expected.indexOf(magic) < 0){
+const execMagic = ["exe","elf","macho","dex"].indexOf(magic) >= 0;
+out.push({level: execMagic? 3: 2,
+text:"拡張子（." + ext + "）と中身の形式が一致しません。中身は「" + (MAGIC_LABEL[magic] || magic) + "」です" +
+(execMagic? "（文書や画像に見せかけた実行ファイルの可能性）": "")});
+} else if(magic &&!expected && ["exe","elf","macho","dex"].indexOf(magic) >= 0 &&
+["txt","log","dat","bin","tmp",""].indexOf(ext) >= 0){
+out.push({level:3, text:"拡張子は実行形式ではありませんが、中身は「" + (MAGIC_LABEL[magic] || magic) + "」です"});
+}
+if(magic === "shebang" && ["txt","log","dat",""].indexOf(ext) >= 0)
+out.push({level:2, text:"テキストに見えますが、先頭にスクリプトの実行指定（#!）があります"});
+// スクリプト系は中身のパターンを見る
+const scriptLike = ["js","mjs","html","htm","sh","bash","php","py","pl","rb","txt","svg"].indexOf(ext) >= 0;
+if(scriptLike && headText){
+out.push.apply(out, scriptFindings(headText));
+}
+// ZIP/APK/JARは目次と中身を確認
+if(magic === "zip" || ["apk","apks","xapk","aab","jar","zip"].indexOf(ext) >= 0){
+try{
+const entries = await zipEntries(file);
+if(entries){
+if(["apk","apks","xapk","aab"].indexOf(ext) >= 0)
+out.push.apply(out, await apkFindings(file, entries));
+else
+out.push.apply(out, zipContentFindings(entries));
+} else if(["apk","zip","jar"].indexOf(ext) >= 0){
+out.push({level:2, text:"ZIP/APK形式のはずですが、目次（セントラルディレクトリ）が読めません（壊れているか偽装の可能性）"});
+}
+}catch(e){
+out.push({level:1, text:"ZIP/APKの中身を確認できませんでした"});
+}
+}
+return out;
 }
 /* 重複検出のSHA-256（中身の指紋）はWebAssembly版を優先し、使えない環境では
    ブラウザ標準の計算に切り替えます。どちらも結果は同じです。
@@ -742,9 +1056,8 @@ function hamming(a, b){
      終わったら結果を更新する。数百件・数GBでも①は一瞬で返るため、
      「選択したのに反映されない」状態にならない。
    深い解析の結果はファイルごとに覚えておき、次回は新しい分だけ調べる。 */
-const DEEP_LIMITS = {magic:200, hashFiles:80, hashMaxSize:30*1024*1024,
-  hashTotalBytes:400*1024*1024, dhash:120};
-let deepJobSeq = 0;
+const DEEP_LIMITS = {content:600, contentBytes:96*1024*1024, hashFiles:80, hashMaxSize:30*1024*1024,
+hashTotalBytes:400*1024*1024, dhash:120};let deepJobSeq = 0;
 let deepJob = null; // {id, cancelled}
 function quickAnalyze(){
   const entries = Array.from(S.items.values());
@@ -763,11 +1076,19 @@ function quickAnalyze(){
     if(it.file.size >= 30*1024*1024) it.confirmReasons.push("大きいファイル（30MB以上）");
     if(SHOT_RE.test(it.path) && now - it.file.lastModified > 180*DAY) it.confirmReasons.push("古いスクリーンショット（180日以上前）");
     else if(now - it.file.lastModified > 180*DAY) it.confirmReasons.push("古いファイル（180日以上前）");
-    if(DOUBLE_RE.test(it.name)) it.dangerReasons.push("二重拡張子です（文書に見せかけた実行ファイルの可能性）");
-    else if(EXEC_RE.test(it.name) && !/\.apk$/i.test(it.name)) it.dangerReasons.push("実行形式のファイルです。心当たりがなければ開かないでください");
-    // 深い解析の済み結果（前回分）を反映
-    if(it.magicBad) it.dangerReasons.push("拡張子と中身の形式が一致しません");
-    if(it.dupExtra) it.safeReasons.push("重複ファイルの余分（中身が完全一致。1つ残して消せます）");
+    // 危険の疑い: 名前の軽い判定（全件）＋中身の深い判定（済み分）
+it.dangerFindings = quickDangerFindings(it, now).concat(it.contentFindings || []);
+// 同じ理由の重複を除き、危険度の高い順に並べる
+const seenReason = new Set();
+it.dangerFindings = it.dangerFindings
+.filter(f => { const k = f.level + "|" + f.text; if(seenReason.has(k)) return false; seenReason.add(k); return true;})
+.sort((a,b) => b.level - a.level);
+it.dangerLevel = dangerLevelOf(it);
+it.dangerFindings.forEach(f => {
+const label = "\u3010危険度:" + LEVEL_LABEL[f.level] + "\u3011" + f.text;
+if(f.level >= 2) it.dangerReasons.push(label);
+else it.confirmReasons.push(label + "（念のための確認）");
+});if(it.dupExtra) it.safeReasons.push("重複ファイルの余分（中身が完全一致。1つ残して消せます）");
     if(it.similar && !it.dupExtra) it.confirmReasons.push("似た写真（見た目が近い写真が他にあります）");
   });
   S.catsCache = cats; S.totalSizeCache = totalSize;
@@ -778,16 +1099,19 @@ function finalizeGroups(entries){
   entries = entries || Array.from(S.items.values());
   const groups = {safe:[], confirm:[], danger:[]};
   entries.forEach(it => {
-    if(it.dangerReasons.length){ it.group = "danger"; groups.danger.push(it); }
-    else if(it.safeReasons.length){ it.group = "safe"; groups.safe.push(it); }
-    else if(it.confirmReasons.length){ it.group = "confirm"; groups.confirm.push(it); }
-    else it.group = null;
-  });
-  S.analyzed = {
+if(it.dangerReasons.length){ it.group = "danger"; groups.danger.push(it);}
+else if((it.dangerLevel || 0) >= 1){ it.group = "confirm"; groups.confirm.push(it);}
+else if(it.safeReasons.length){ it.group = "safe"; groups.safe.push(it);}
+else if(it.confirmReasons.length){ it.group = "confirm"; groups.confirm.push(it);}
+else it.group = null;
+});
+groups.danger.sort((a,b) => (b.dangerLevel || 0) - (a.dangerLevel || 0) || b.file.size - a.file.size);S.analyzed = {
     cats:S.catsCache || {}, totalCount:entries.length, totalSize:S.totalSizeCache || 0,
     groups:groups,
     freeable:groups.safe.reduce((s,it) => s + it.file.size, 0),
-    dangerCount:groups.danger.length,
+dangerCount:groups.danger.length,
+dangerByLevel:{3:groups.danger.filter(it => it.dangerLevel >= 3).length,
+2:groups.danger.filter(it => it.dangerLevel === 2).length},
     deep:S.deepInfo || null
   };
   S.selected.forEach(k => { if(!S.items.has(k)) S.selected.delete(k); });
@@ -801,7 +1125,7 @@ async function deepAnalyze(){
   deepJob = job;
   const alive = () => !job.cancelled && deepJob === job;
   const entries = Array.from(S.items.values());
-  const info = {state:"running", magicSkipped:0, hashSkipped:0, dhashSkipped:0, errors:0};
+  const info = {state:"running", contentSkipped:0, hashSkipped:0, dhashSkipped:0, errors:0};
   S.deepInfo = info;
   let lastYield = performance.now();
   const tick = async (done, total, label) => {
@@ -809,18 +1133,26 @@ async function deepAnalyze(){
     if(performance.now() - lastYield > 30){ lastYield = performance.now(); await yieldUI(); }
   };
   try{
-    // 中身の形式チェック（先頭4バイトだけ読むので軽い）
-    const magicTargets = entries.filter(it =>
-      /\.(jpe?g|png|gif|pdf|zip|apk)$/i.test(it.name) && it.magicBad === undefined);
-    info.magicSkipped = Math.max(0, magicTargets.length - DEEP_LIMITS.magic);
-    const magicRun = magicTargets.slice(0, DEEP_LIMITS.magic);
-    for(let i = 0; i < magicRun.length; i++){
-      if(!alive()) break;
-      try{ magicRun[i].magicBad = await magicMismatch(magicRun[i].file); }
-      catch(e){ info.errors++; magicRun[i].magicBad = false; }
-      await tick(i+1, magicRun.length, "中身の形式を確認中");
-    }
-    // 重複: 同サイズ候補をSHA-256で確定。件数・1件の大きさ・合計読み取り量に
+    // ウイルス点検（中身）: 形式の不一致・EICAR・スクリプト・APK権限など。
+// 疑わしい拡張子を優先し、件数と読み取り量に上限を付ける。
+const suspicious = it => /\.(apk|apks|xapk|aab|exe|bat|cmd|js|mjs|vbs|scr|ps1|msi|jar|sh|html?|php|py|zip|rar|7z|dex|so)$/i.test(it.name) ||
+(it.dangerLevel || 0) >= 1;
+const contentTargets = entries
+.filter(it => it.file.size > 0 && it.contentFindings === undefined)
+.sort((a,b) => (suspicious(b)? 1: 0) - (suspicious(a)? 1: 0) || a.file.size - b.file.size);
+let contentBudget = DEEP_LIMITS.contentBytes;
+const contentRun = [];
+for(const it of contentTargets){
+const readCost = Math.min(it.file.size, 262144) + 65536;
+if(contentRun.length >= DEEP_LIMITS.content || readCost > contentBudget){ info.contentSkipped++; continue;}
+contentBudget -= readCost; contentRun.push(it);
+}
+for(let i = 0; i < contentRun.length; i++){
+if(!alive()) break;
+try{ contentRun[i].contentFindings = await contentDangerFindings(contentRun[i]);}
+catch(e){ info.errors++; contentRun[i].contentFindings = [];}
+await tick(i+1, contentRun.length, "ウイルス点検（中身）を確認中");
+}// 重複: 同サイズ候補をSHA-256で確定。件数・1件の大きさ・合計読み取り量に
     // 上限を付け、超えた分は「未解析」として正直に表示する。
     if(alive()){
       const bySize = {};
@@ -924,11 +1256,11 @@ function deepStatusHtml(){
   const d = S.deepInfo;
   if(!d) return "";
   if(d.state === "running")
-    return '<p class="muted">集計は終わりました。重複・似た写真・中身の形式などの深い解析を進めています（上の進捗表示）。終わる前でも次へ進めます。</p>';
+    return '<p class="muted">集計は終わりました。ウイルス点検（中身）・重複・似た写真などの深い解析を進めています（上の進捗表示）。終わる前でも次へ進めます。</p>';
   const skipped = [];
   if(d.hashSkipped) skipped.push("重複確認の未解析 " + d.hashSkipped + "件（大きいファイルや上限を超えた分）");
   if(d.dhashSkipped) skipped.push("似た写真の未解析 " + d.dhashSkipped + "件");
-  if(d.magicSkipped) skipped.push("中身の形式の未解析 " + d.magicSkipped + "件");
+  if(d.contentSkipped) skipped.push("ウイルス点検（中身）の未解析 " + d.contentSkipped + "件（上限を超えた分。名前の判定は全件済み）");
   let h = '<p class="muted">深い解析: ' +
     (d.state === "done" ? "完了" : d.state === "cancelled" ? "途中でやめました（集計結果は使えます）" : "エラーで停止") + "。";
   if(skipped.length) h += skipped.join("、") + "。未解析の分は候補に出ていないことがあります。";
@@ -945,8 +1277,14 @@ function renderScanSummary(){
     "<ul>" +
     "<li>安全に消せる候補: " + g.safe.length + "件 / " + fmtSize(g.safe.reduce((s,it)=>s+it.file.size,0)) + "</li>" +
     "<li>確認してから消す候補: " + g.confirm.length + "件 / " + fmtSize(g.confirm.reduce((s,it)=>s+it.file.size,0)) + "</li>" +
-    "<li>危険の疑い: " + g.danger.length + "件</li>" +
-    "</ul>" +
+    "<li>危険の疑い: " + g.danger.length + "件" +
+(g.danger.length? "（危険度 高 " + a.dangerByLevel[3] + "件 / 中 " + a.dangerByLevel[2] + "件）": "") + "</li>" +
+"</ul>" +
+(g.danger.length
+? '<div class="dangerbox"><h3>危険の疑いがあります</h3>' +
+"<p>心当たりのないファイルは<b>開かないでください</b>。この判定は兆候によるもので、誤検出の可能性もあります。公式検査は Playストア → 右上のアイコン → Playプロテクト → スキャン で行えます。</p>" +
+"<p>消す場合は②確認で危険の疑いグループを見て、自分でチェックを入れてください（自動選択はしません）。</p></div>"
+: "") +
     deepStatusHtml() +
     '<p class="muted">別のカテゴリやフォルダも続けて調べられます。終わったら「ここまでで結果を見る」で②確認へ進んでください。</p>';
   renderGuide();
@@ -1306,11 +1644,19 @@ function resetSession(){
 
 /* ---------- ステップ2: 確認 ---------- */
 const GROUP_INFO = {
-  safe:    {title:"安全に消せる候補", note:"空ファイル・APK残骸・キャッシュ候補・重複の余分です。まとめて選択できます。"},
-  confirm: {title:"確認してから消す候補", note:"大きいファイル・古いファイル・似た写真です。要るかどうか自分で確認してください。"},
-  danger:  {title:"危険の疑い", note:"心当たりのないファイルは開かないでください。消す場合は自分でチェックを入れてください（自動選択はしません）。"}
+safe: {title:"安全に消せる候補", note:"空ファイル・APK残骸・キャッシュ候補・重複の余分です。まとめて選択できます。"},
+confirm: {title:"確認してから消す候補", note:"大きいファイル・古いファイル・似た写真・危険度「低」の兆候です。要るかどうか自分で確認してください。"},
+danger: {title:"危険の疑い", note:"心当たりのないファイルは開かないでください。危険度の高い順に並んでいます。消す場合は自分でチェックを入れてください（自動選択はしません）。誤検出の可能性もあります。"}
 };
-function sortedItems(items){
+function dangerGuideHtml(){
+return '<div class="dangerbox"><h3>危険の疑いの消し方（開かずに消す）</h3><ol>' +
+"<li>下の危険の疑いグループで、消すものに自分でチェックを入れる（自動選択はしません）</li>" +
+"<li>「削除へ進む」→ 最終確認 → 削除リストを作る（危険の疑いは区別して載ります）</li>" +
+"<li>Filesアプリでそのファイルがあるフォルダを開き、<b>ファイルを開かずに長押し</b> → 削除（ゴミ箱へ）</li>" +
+"<li>Filesアプリのゴミ箱も確認して、残っていればゴミ箱からも削除する</li>" +
+"<li>最後に Playストア → 右上のアイコン → Playプロテクト → スキャン で公式検査をする</li>" +
+"</ol><p class=\"muted\">このアプリの判定は名前と中身の兆候による補助的なもので、ウイルス確定ではありません。心当たりのある正規ファイルは無理に消さず、Playプロテクトの結果を優先してください。</p></div>";
+}function sortedItems(items){
   const mode = $("sortSel").value;
   const arr = items.slice();
   if(mode === "size") arr.sort((a,b) => b.file.size - a.file.size);
@@ -1331,8 +1677,12 @@ function renderStep2(){
       '<div class="bar"><div style="width:'+Math.round(c.size/maxCat*100)+'%"></div></div>';
   });
   html += '<p class="muted">消したいものにチェックを入れて、下の「削除へ進む」を押してください。まだ何も消えていません。</p>';
-  $("resultSummary").innerHTML = html;
-  renderGroups();
+if(a.groups.danger.length){
+html += '<div class="dangerbox"><h3>危険の疑い ' + a.groups.danger.length + "件（高 " +
+a.dangerByLevel[3] + "件 / 中 " + a.dangerByLevel[2] + '件）</h3>' +
+"<p>心当たりのないファイルは<b>開かないでください</b>。下の危険の疑いグループを先に確認してください。公式検査は Playストア → 右上のアイコン → Playプロテクト → スキャン です。</p></div>";
+}
+$("resultSummary").innerHTML = html;renderGroups();
   updateSelInfo();
 }
 function renderGroups(){
@@ -1340,15 +1690,15 @@ function renderGroups(){
   const q = $("searchBox").value.trim().toLowerCase();
   const a = S.analyzed;
   let html = "";
-  ["safe","confirm","danger"].forEach(gname => {
+  ["danger","safe","confirm"].forEach(gname => {
     const info = GROUP_INFO[gname];
     let items = a.groups[gname];
     if(q) items = items.filter(it => it.path.toLowerCase().indexOf(q) >= 0);
     items = sortedItems(items);
     const totalSize = a.groups[gname].reduce((s,it) => s + it.file.size, 0);
     html += '<div class="group '+gname+'"><h3>' + info.title + "（" + a.groups[gname].length + "件 / " + fmtSize(totalSize) + "）</h3>" +
-      '<p class="muted">' + info.note + "</p>";
-    if(!items.length){
+'<p class="muted">' + info.note + "</p>" +
+(gname === "danger" && a.groups.danger.length? dangerGuideHtml(): "");if(!items.length){
       html += '<p class="muted">' + (q ? "検索に合うものはありません。" : "該当なし。") + "</p></div>";
       return;
     }
@@ -1364,7 +1714,9 @@ function renderGroups(){
       }
       html += '<li><input type="checkbox" class="sel" data-key="' + esc(it.key) + '"' +
         (S.selected.has(it.key) ? " checked" : "") + '>' + thumb +
-        '<div><div class="fname">' + esc(it.path) + '</div>' +
+        '<div><div class="fname">' +
+((it.dangerLevel || 0) >= 1? '<span class="levelchip lv' + it.dangerLevel + '">危険度 ' + LEVEL_LABEL[it.dangerLevel] + "</span>": "") +
+esc(it.path) + '</div>' +
         '<div class="fmeta">' + fmtSize(it.file.size) + " / " + fmtDate(it.file.lastModified) + "</div>" +
         reasons.map(r => '<div class="reason '+gname+'">' + esc(r) + "</div>").join("") +
         "</div></li>";
@@ -1433,9 +1785,15 @@ $("toStep3").addEventListener("click", () => {
     }
   });
   html += "</ul>";
-  html += '<ul class="files">' + items.slice(0,30).map(it =>
-    '<li><div><div class="fname">' + esc(it.path) + '</div><div class="fmeta">' + fmtSize(it.file.size) + "</div></div></li>"
-  ).join("") + (items.length > 30 ? '<li class="muted">ほか ' + (items.length-30) + "件</li>" : "") + "</ul>";
+if(byGroup.danger.length){
+html += '<div class="dangerbox"><h3>危険の疑いが含まれています（' + byGroup.danger.length + '件）</h3>' +
+"<p>削除リストでは危険の疑いを区別して先に載せます。Filesアプリでは<b>ファイルを開かずに長押し</b>して削除し、ゴミ箱も確認してください。消した後は Playプロテクト（Playストア → アイコン → Playプロテクト → スキャン）で公式検査をしてください。</p></div>";
+}
+html += '<ul class="files">' + items.slice(0,30).map(it =>
+'<li><div><div class="fname">' +
+((it.dangerLevel || 0) >= 2? '<span class="levelchip lv' + it.dangerLevel + '">危険度 ' + LEVEL_LABEL[it.dangerLevel] + "</span>": "") +
+esc(it.path) + '</div><div class="fmeta">' + fmtSize(it.file.size) + "</div></div></li>"
+).join("") + (items.length > 30? '<li class="muted">ほか ' + (items.length-30) + "件</li>": "") + "</ul>";
   const deletable = items.filter(it => it.parentHandle);
   if(deletable.length){
     html += '<p class="muted">このうち ' + deletable.length + "件は、この画面から実際に削除できます（確認のうえ実行します）。" +
@@ -1454,11 +1812,25 @@ $("confirmModal").addEventListener("click", e => {
 });
 
 function deleteListText(items){
-  const total = items.reduce((s,it) => s + it.file.size, 0);
-  return "削除リスト（" + fmtDate(Date.now()) + " / " + items.length + "件 / 合計 " + fmtSize(total) + "）\n" +
-    items.map(it => it.path + " (" + fmtSize(it.file.size) + ")").join("\n");
+const total = items.reduce((s,it) => s + it.file.size, 0);
+const danger = items.filter(it => (it.dangerLevel || 0) >= 2)
+.sort((a,b) => b.dangerLevel - a.dangerLevel);
+const others = items.filter(it => (it.dangerLevel || 0) < 2);
+let text = "削除リスト（" + fmtDate(Date.now()) + " / " + items.length + "件 / 合計 " + fmtSize(total) + "）\n";
+if(danger.length){
+text += "\n\u3010危険の疑い（開かずに削除）\u3011" + danger.length + "件\n" +
+"Filesアプリでファイルを開かずに長押し→削除し、ゴミ箱も確認してください。" +
+"消した後はPlayプロテクトで公式検査をしてください。\n" +
+danger.map(it => "[危険度:" + LEVEL_LABEL[it.dangerLevel] + "] " + it.path +
+" (" + fmtSize(it.file.size) + ")\n 理由: " +
+(it.dangerFindings || []).filter(f => f.level >= 2).map(f => f.text).join(" / ")).join("\n") + "\n";
 }
-$("doDeleteList").addEventListener("click", () => {
+if(others.length){
+text += "\n\u3010その他の削除候補\u3011" + others.length + "件\n" +
+others.map(it => it.path + " (" + fmtSize(it.file.size) + ")").join("\n") + "\n";
+}
+return text;
+}$("doDeleteList").addEventListener("click", () => {
   $("confirmModal").classList.remove("show");
   renderStep3(S.deleteTargets, []);
 });
@@ -1490,9 +1862,13 @@ function renderStep3(items, deleted, failed){
   if(deleted.length){
     html += '<p>この画面から <b>' + deleted.length + "件</b> を実際に削除しました。</p>";
   }
-  const remaining = items.filter(it => !deletedKeys.has(it.key));
-  if(remaining.length){
-    html += "<p>残り <b>" + remaining.length + "件 / " + fmtSize(remaining.reduce((s,it)=>s+it.file.size,0)) +
+  const remaining = items.filter(it =>!deletedKeys.has(it.key));
+const remainingDanger = remaining.filter(it => (it.dangerLevel || 0) >= 2);
+if(remainingDanger.length){
+html += dangerGuideHtml().replace("危険の疑いの消し方（開かずに消す）",
+"危険の疑い " + remainingDanger.length + "件の消し方（開かずに消す）");
+}
+if(remaining.length){html += "<p>残り <b>" + remaining.length + "件 / " + fmtSize(remaining.reduce((s,it)=>s+it.file.size,0)) +
       "</b> は、削除リストを見ながらファイルアプリで消してください。</p>" +
       "<ol>" +
       "<li>下のボタンで削除リストをコピー、またはテキスト保存する</li>" +
@@ -1508,9 +1884,10 @@ function renderStep3(items, deleted, failed){
   items.forEach((it,i) => {
     const done = deletedKeys.has(it.key);
     html += '<li><input type="checkbox" class="doneChk" data-i="'+i+'"' + (done ? " checked disabled" : "") + '>' +
-      '<div><div class="fname">' + esc(it.path) + '</div><div class="fmeta">' + fmtSize(it.file.size) +
-      (done ? " / 削除済み" : "") + "</div></div></li>";
-  });
+      '<div><div class="fname">' +
+((it.dangerLevel || 0) >= 2? '<span class="levelchip lv' + it.dangerLevel + '">危険度 ' + LEVEL_LABEL[it.dangerLevel] + "</span>": "") +
+esc(it.path) + '</div><div class="fmeta">' + fmtSize(it.file.size) +
+(done? " / 削除済み": "") + "</div></div></li>";});
   html += "</ul>";
   html += '<p><b id="doneInfo"></b></p>';
   html += '<div class="btnrow">' +
