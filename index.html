@@ -122,7 +122,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
 
 <nav>
   <a href="#dashboard">まとめ</a><a href="#scan">ファイル点検</a><a href="#battery">バッテリー</a>
-  <a href="#security">セキュリティ</a><a href="#reports">記録</a><a href="#install">ホーム画面に追加</a>
+  <a href="#security">セキュリティ</a><a href="#reports">記録</a><a href="#install">インストール</a>
 </nav>
 
 <section id="dashboard">
@@ -172,6 +172,17 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
       <div class="btnrow">
         <button id="largeFilesBtn" type="button">大きいファイルだけ点検する</button>
       </div>
+    </div>
+    <div class="tipbox">
+      <h3>「共有」から受け取る方法（選択の壁の回避策）</h3>
+      <p>このアプリをインストールしておくと、Filesアプリや写真アプリの「共有」先に「スマホ点検」が出るようになります。ファイル選択画面で選ぶ代わりに、共有から渡せます。</p>
+      <ol>
+        <li>まず下の「アプリとしてインストール」でホーム画面に追加する</li>
+        <li>Filesアプリでファイルを長押しして選び、「共有」を押す</li>
+        <li>共有先で「スマホ点検」を選ぶと、この画面にファイルが渡って点検に合流します</li>
+      </ol>
+      <p class="muted">共有で渡せるのは自分で選んだファイルだけです。スマホ全体を自動で調べられるようになるわけではありません。共有先に出るかどうかは実機のChromeの仕様次第です。</p>
+      <p class="muted" id="sharedState"></p>
     </div>
     <div class="btnrow">
       <button id="pickOtherFolder" class="subbtn" type="button">別のフォルダの中身を選ぶ</button>
@@ -290,13 +301,22 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
 </section>
 
 <section id="install">
-  <h2>ホーム画面に追加</h2>
-  <div class="btnrow"><button id="installBtn" type="button" class="hidden">ホーム画面に追加する</button></div>
-  <p>ボタンが出ない場合は手動で追加できます。</p>
+  <h2>アプリとしてインストール</h2>
+  <p id="installState">インストール状態を確認中…</p>
+  <div class="btnrow"><button id="installBtn" type="button" class="hidden">アプリとしてインストール</button></div>
+  <p>ボタンが出ない場合は、手動でもインストールできます。</p>
+  <ol>
+    <li>Chromeでこのページを開く</li>
+    <li>右上の「⋮」メニューを押す</li>
+    <li>「アプリをインストール」または「ホーム画面に追加」を選ぶ</li>
+    <li>確認画面で「インストール」または「追加」を押す</li>
+  </ol>
   <ul>
-    <li><b>Chromeの場合:</b> 右上の「⋮」メニュー →「ホーム画面に追加」または「アプリをインストール」</li>
-    <li>追加するとアイコンから開けて、電波がなくても起動できます</li>
+    <li>インストールすると、ホーム画面のアイコン（「スマホ点検」）から全画面で開けて、電波がなくても起動できます</li>
+    <li>Filesアプリなどの「共有」先にも「スマホ点検」が出るようになり、共有からファイルを渡して点検できます</li>
+    <li>これはブラウザのアプリ（PWA）です。Playストアのアプリとは違い、ファイルへのアクセス権は増えません。調べる範囲は今まで通り自分で選ぶ必要があります</li>
   </ul>
+  <p class="muted" id="wasmState">計算エンジン（WebAssembly）を確認中…</p>
 </section>
 
 <section id="limits">
@@ -306,6 +326,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:20px}
     <li>他のアプリのキャッシュや内部データを直接消すこと</li>
     <li>通常の環境では、この画面からファイルを直接削除すること（削除リストを作るので、ファイルアプリで消してください。対応環境では確認付きで実削除も試せます）</li>
     <li>ウイルスかどうかを確定すること（「危険の疑い」として理由を表示します）</li>
+    <li>WebAssembly（高速計算の仕組み）を使っても、ファイルへのアクセス権は増えません。重複検出の計算に使っているだけです</li>
+    <li>「共有」から受け取れるのは、自分で選んで共有したファイルだけです</li>
   </ul>
 </section>
 
@@ -560,8 +582,75 @@ async function magicMismatch(file){
     return !(buf[0] === sigs[ext][0] && buf[1] === sigs[ext][1]);
   }catch(e){ return false; }
 }
+/* 重複検出のSHA-256（中身の指紋）はWebAssembly版を優先し、使えない環境では
+   ブラウザ標準の計算に切り替えます。どちらも結果は同じです。
+   WebAssemblyでもファイルへのアクセス権は増えません（計算だけが役割です）。
+   元のCソースは sha256.c（clang -target wasm32 でビルドし、base64で埋め込み）。 */
+const WASM_SHA256_B64 =
+"AGFzbQEAAAABDAJgA39/fwBgAn9/AAMDAgABBAUBcAEBAQUDAQACBggBfwFBgIAECwcTAgZtZW1vcnkCAAZzaGEyNTYAAArDCQLP" +
+"BQIFfwF+I4CAgIAAQaABayIDJICAgIAAQQAhBCADQQApA5iAhIAANwOYASADQQApA5CAhIAANwOQASADQQApA4iAhIAANwOIASAD" +
+"QQApA4CAhIAANwOAAQJAIAFBwABJDQBBACEEA0AgA0GAAWogACAEIgVqEIGAgIAAIAVBwABqIQQgBUGAAWogAU0NAAsLIAEgBGsh" +
+"BgJAIAEgBEYNACAGRQ0AIAMgACAEaiAG/AoAAAsgAyAGakGAAToAAAJAIAZBAWoiB0GAAUHAACAGQTdLIgUbIgBPDQAgACAEaiAB" +
+"QX9zaiIERQ0AIAMgB2pBACAE/AsACyADQf4AQT4gBRtqIAGtIghCBYg8AAAgA0H/AEE/IAUbaiABQQN0OgAAIANB/QBBPSAFG2og" +
+"CEINiDwAACADQfwAQTwgBRtqIAhCFYg8AAAgA0H7AEE7IAUbaiAIQh2IPAAAIANB+gBBOiAFG2pBADoAACADQfkAQTkgBRtqQQA6" +
+"AAAgA0H4AEE4IAUbakEAOgAAIANBgAFqIAMQgYCAgAACQCAGQThJDQAgA0GAAWogA0HAAGoQgYCAgAALIAIgAygCgAEiBSAFQRB4" +
+"c0GA/oN4cUEIdiAFQQh4czYAACACIAMoAoQBIgUgBUEQeHNBgP6DeHFBCHYgBUEIeHM2AAQgAiADKAKIASIFIAVBEHhzQYD+g3hx" +
+"QQh2IAVBCHhzNgAIIAIgAygCjAEiBSAFQRB4c0GA/oN4cUEIdiAFQQh4czYADCACIAMoApABIgUgBUEQeHNBgP6DeHFBCHYgBUEI" +
+"eHM2ABAgAiADKAKUASIFIAVBEHhzQYD+g3hxQQh2IAVBCHhzNgAUIAIgAygCmAEiBSAFQRB4c0GA/oN4cUEIdiAFQQh4czYAGCAC" +
+"IAMoApwBIgUgBUEQeHNBgP6DeHFBCHYgBUEIeHM2ABwgA0GgAWokgICAgAAL7wMBFX8jgICAgABBgAJrIgIkgICAgABBACEDA0Ag" +
+"AiADaiABIANqKAAAIgQgBEEQeHNBgP6DeHFBCHYgBEEIeHM2AgAgA0EEaiIDQcAARw0AC0EAIQQDQCACIARqIgNBwABqIANBBGoo" +
+"AgAiAUEZdyABQQ53cyABQQN2cyADKAIAaiADQSRqKAIAaiADQThqKAIAIgNBD3cgA0ENd3MgA0EKdnNqNgIAIARBBGoiBEHAAUcN" +
+"AAtBACEFIAAoAgAiBiEHIAAoAgQiCCEDIAAoAggiCSEBIAAoAgwiCiELIAAoAhwiDCENIAAoAhgiDiEPIAAoAhQiECERIAAoAhAi" +
+"EiETA0AgCyEUIAEhCyADIQEgByIDQR53IANBE3dzIANBCndzIAMgASALc3EgASALcXNqIA0gEyIEQRp3IARBFXdzIARBB3dzaiAR" +
+"IhUgDyIWcyAEcSAWc2ogBUGggISAAGooAgBqIAIgBWooAgBqIhNqIQcgEyAUaiETIBYhDSAVIQ8gBCERIAVBBGoiBUGAAkcNAAsg" +
+"ACAWIAxqNgIcIAAgFSAOajYCGCAAIAQgEGo2AhQgACATIBJqNgIQIAAgCyAKajYCDCAAIAEgCWo2AgggACADIAhqNgIEIAAgByAG" +
+"ajYCACACQYACaiSAgICAAAsLqQIBAEGAgAQLoAJn5glqha5nu3Lzbjw69U+lf1IOUYxoBZur2YMfGc3gW5gvikKRRDdxz/vAtaXb" +
+"telbwlY58RHxWaSCP5LVXhyrmKoH2AFbgxK+hTEkw30MVXRdvnL+sd6Apwbcm3Txm8HBaZvkhke+78adwQ/MoQwkbyzpLaqEdErc" +
+"qbBc2oj5dlJRPphtxjGoyCcDsMd/Wb/zC+DGR5Gn1VFjygZnKSkUhQq3JzghGy78bSxNEw04U1RzCmW7Cmp2LsnCgYUscpKh6L+i" +
+"S2YaqHCLS8KjUWzHGeiS0SQGmdaFNQ70cKBqEBbBpBkIbDceTHdIJ7W8sDSzDBw5SqrYTk/KnFvzby5o7oKPdG9jpXgUeMiECALH" +
+"jPr/vpDrbFCk96P5vvJ4ccYAQwRuYW1lAAoJaGFzaC53YXNtARACAAZzaGEyNTYBBWJsb2NrBxIBAA9fX3N0YWNrX3BvaW50ZXIJ" +
+"CgEABy5yb2RhdGEAZwlwcm9kdWNlcnMBDHByb2Nlc3NlZC1ieQEMVWJ1bnR1IGNsYW5nQDIzLjEuOCAoKysyMDI2MTIwMTA3NDAy" +
+"NSswN2QxZWVkNzgzZjMtMX5leHAxfjIwMjYxMjAxMTk0MDM2LjEwNCkAlAEPdGFyZ2V0X2ZlYXR1cmVzCCsLYnVsay1tZW1vcnkr" +
+"D2J1bGstbWVtb3J5LW9wdCsWY2FsbC1pbmRpcmVjdC1vdmVybG9uZysKbXVsdGl2YWx1ZSsPbXV0YWJsZS1nbG9iYWxzKxNub250" +
+"cmFwcGluZy1mcHRvaW50Kw9yZWZlcmVuY2UtdHlwZXMrCHNpZ24tZXh0";
+let wasmSha = null;      // {memory, fn} 使える場合のみ
+let wasmStateText = "計算エンジン（WebAssembly）を確認中…";
+async function initWasm(){
+  try{
+    if(typeof WebAssembly === "undefined") throw new Error("no wasm");
+    const bin = atob(WASM_SHA256_B64.replace(/\s/g, ""));
+    const bytes = new Uint8Array(bin.length);
+    for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const {instance} = await WebAssembly.instantiate(bytes, {});
+    if(!instance.exports.sha256 || !instance.exports.memory) throw new Error("no exports");
+    wasmSha = {memory: instance.exports.memory, fn: instance.exports.sha256};
+    // 動作確認: 空データのSHA-256が既知の値と一致するか
+    const check = wasmSha256Hex(new Uint8Array(0));
+    if(check !== "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") throw new Error("check failed");
+    wasmStateText = "計算エンジン: WebAssembly使用中（重複検出のSHA-256計算）。ファイルへのアクセス権が増えるわけではありません。";
+  }catch(e){
+    wasmSha = null;
+    wasmStateText = "計算エンジン: WebAssemblyが使えないため、ブラウザ標準の計算を使います（結果は同じです）。";
+  }
+  const el = $("wasmState"); if(el) el.textContent = wasmStateText;
+}
+function wasmSha256Hex(bytes){
+  const PTR = 1048576; // 1MiB地点から入力を置く（スタック等と重ならない場所）
+  const need = PTR + bytes.length + 32;
+  const mem = wasmSha.memory;
+  if(mem.buffer.byteLength < need){
+    mem.grow(Math.ceil((need - mem.buffer.byteLength) / 65536));
+  }
+  new Uint8Array(mem.buffer).set(bytes, PTR);
+  wasmSha.fn(PTR, bytes.length, PTR + bytes.length);
+  const out = new Uint8Array(mem.buffer).slice(PTR + bytes.length, PTR + bytes.length + 32);
+  return Array.from(out).map(b => b.toString(16).padStart(2,"0")).join("");
+}
 async function sha256(file){
   const buf = await file.arrayBuffer();
+  if(wasmSha){
+    try{ return wasmSha256Hex(new Uint8Array(buf)); }catch(e){ /* 下の標準計算へ */ }
+  }
   const hash = await crypto.subtle.digest("SHA-256", buf);
   return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2,"0")).join("");
 }
@@ -1242,18 +1331,44 @@ function renderDashboard(){
 
 /* ---------- インストール案内 ---------- */
 let installPrompt = null;
+function isStandalone(){
+  return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+      || window.navigator.standalone === true;
+}
+function renderInstallState(){
+  const el = $("installState");
+  if(isStandalone()){
+    el.innerHTML = "<b>インストール済みです。</b>今はホーム画面のアイコンからアプリとして開いています。Filesアプリなどの「共有」先にも「スマホ点検」が出ます。";
+    $("installBtn").classList.add("hidden");
+  } else if(installPrompt){
+    el.textContent = "このブラウザからそのままインストールできます。下のボタンを押してください。";
+    $("installBtn").classList.remove("hidden");
+  } else {
+    el.textContent = "まだインストールされていません（ブラウザで開いています）。下の手動手順でインストールできます。";
+    $("installBtn").classList.add("hidden");
+  }
+}
 window.addEventListener("beforeinstallprompt", e => {
   e.preventDefault();
   installPrompt = e;
-  $("installBtn").classList.remove("hidden");
+  renderInstallState();
+});
+window.addEventListener("appinstalled", () => {
+  installPrompt = null;
+  $("installState").innerHTML = "<b>インストールが完了しました。</b>ホーム画面の「スマホ点検」アイコンから開いてください。";
+  $("installBtn").classList.add("hidden");
 });
 $("installBtn").addEventListener("click", async () => {
   if(!installPrompt) return;
   installPrompt.prompt();
-  await installPrompt.userChoice;
+  const choice = await installPrompt.userChoice;
   installPrompt = null;
-  $("installBtn").classList.add("hidden");
+  if(choice && choice.outcome === "accepted"){
+    $("installState").textContent = "インストール中です。終わったらホーム画面のアイコンから開いてください。";
+  }
+  renderInstallState();
 });
+renderInstallState();
 
 /* ---------- Service Worker ---------- */
 if("serviceWorker" in navigator){
@@ -1275,6 +1390,40 @@ if("serviceWorker" in navigator){
 }
 $("reloadBtn").addEventListener("click", () => location.reload());
 
+/* ---------- 共有（Web Share Target）で受け取ったファイル ---------- */
+/* Service Workerが共有POSTを受けてキャッシュに一時保存し、?shared=1 付きで
+   この画面へ戻します。ここで取り出して既存の積み上げ解析に合流させます。 */
+async function takeSharedFiles(){
+  const params = new URLSearchParams(location.search);
+  if(!params.has("shared")) return;
+  try{ history.replaceState(null, "", location.pathname + location.hash); }catch(e){}
+  if(!("caches" in window)) return;
+  try{
+    const cache = await caches.open("okataduke-shared-v1");
+    const keys = await cache.keys();
+    const entries = [];
+    for(const req of keys){
+      const res = await cache.match(req);
+      if(!res) continue;
+      const blob = await res.blob();
+      let name = "shared-file";
+      try{ name = decodeURIComponent(res.headers.get("x-file-name") || name); }catch(e){}
+      const lastModified = Number(res.headers.get("x-file-last-modified")) || Date.now();
+      const file = new File([blob], name, {type: blob.type || "", lastModified: lastModified});
+      entries.push({file: file, path: name});
+      await cache.delete(req);
+    }
+    if(entries.length){
+      $("sharedState").textContent = "共有で " + entries.length + "件のファイルを受け取りました。点検に合流します。";
+      await afterAdd("共有で受け取ったファイル", null, entries);
+    } else {
+      $("sharedState").textContent = "共有で受け取ったファイルが見つかりませんでした。もう一度、Filesアプリの「共有」から「スマホ点検」を選んでみてください。";
+    }
+  }catch(e){
+    $("sharedState").textContent = "共有ファイルの受け取りに失敗しました。ファイル選択ボタンから選んでください。";
+  }
+}
+
 /* ---------- 初期化 ---------- */
 renderChecklist();
 initBattery();
@@ -1284,6 +1433,8 @@ renderDeleteLog();
 renderDashboard();
 renderGuide();
 setStep(1);
+initWasm();
+takeSharedFiles();
 </script>
 </body>
 </html>

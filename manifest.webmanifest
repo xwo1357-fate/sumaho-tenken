@@ -1,1 +1,55 @@
-{"background_color":"#0b5563","description":"スマホのファイルを点検して、重複・大きいファイル・危険の疑い・バッテリーを見える化するアプリ。データは端末の外に送りません。","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"icon-512.png","type":"image/png"}],"lang":"ja","name":"スマホフルスキャン整理","orientation":"portrait","scope":"./","short_name":"スマホ点検","start_url":"./index.html","theme_color":"#0b5563"}
+{
+  "background_color": "#0b5563",
+  "description": "スマホのファイルを点検して、重複・大きいファイル・危険の疑い・バッテリーを見える化するアプリ。データは端末の外に送りません。",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "icon-512.png",
+      "type": "image/png"
+    }
+  ],
+  "lang": "ja",
+  "name": "スマホフルスキャン整理",
+  "orientation": "portrait",
+  "scope": "./",
+  "short_name": "スマホ点検",
+  "start_url": "./index.html",
+  "theme_color": "#0b5563",
+  "id": "./index.html",
+  "share_target": {
+    "action": "./share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "image/*",
+            "video/*",
+            "audio/*",
+            "application/*",
+            "text/*"
+          ]
+        }
+      ]
+    }
+  }
+}
